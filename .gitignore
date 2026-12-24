@@ -1,0 +1,53 @@
+# EdgeForge .gitignore
+# Never commit weights, models, or secrets (per project safety rules)
+
+# Model weights / binaries (never commit to git)
+*.gguf
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.ckpt
+models/
+*.gguf*
+
+# Local environment (git-ignored per safety rule: no API keys/tokens in repo)
+.env
+.env.local
+*.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.turbo/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Rust
+target/
+Cargo.lock
+
+# Misc
+tmp/
+scratch/
+outputs/
+runs/
+wandb/
+.ipynb_checkpoints/
