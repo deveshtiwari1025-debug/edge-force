@@ -51,3 +51,5 @@ outputs/
 runs/
 wandb/
 .ipynb_checkpoints/
+
+.rust/

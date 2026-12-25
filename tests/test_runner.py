@@ -1,0 +1,298 @@
+"""Unit tests for EdgeForge M2 llama.cpp runner wrapper.
+
+Run with:  python -m unittest tests.test_runner -v
+
+These tests mock subprocess.Popen and urllib.request.urlopen so they run
+without a real llama.cpp binary or model file. A temporary empty file is used
+as the stand-in binary so os.path.isfile() passes.
+"""
+
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from runner.llama_runner import LlamaRunner, ProcessInfo, RunResult
+
+
+class FakeProc:
+    """A fake subprocess.Popen for testing."""
+
+    def __init__(self, pid=1234, returncode=None, stdout_lines=None, stderr_lines=None):
+        self.pid = pid
+        self.returncode = returncode  # read by crash_detected()
+        self._stdout_lines = list(stdout_lines or [])
+        self._stderr_lines = list(stderr_lines or [])
+        self.stdout = FakeStream(self._stdout_lines)
+        self.stderr = FakeStream(self._stderr_lines)
+        self._terminated = False
+        self._killed = False
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self._terminated = True
+        if self.returncode is None:
+            self.returncode = 0
+
+    def kill(self):
+        self._killed = True
+        if self.returncode is None:
+            self.returncode = 0
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            self.returncode = 0
+        return self.returncode
+
+
+class FakeStream:
+    """A fake stdout/stderr stream that yields lines then closes."""
+
+    def __init__(self, lines):
+        self._lines = list(lines)
+        self._closed = False
+
+    def readline(self):
+        if self._lines:
+            return self._lines.pop(0)
+        return ""
+
+    def close(self):
+        self._closed = True
+
+
+class FakeUrlopen:
+    """A fake urllib.request.urlopen context manager."""
+
+    def __init__(self, status=200):
+        self.status = status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def make_temp_bin():
+    """Create a temporary empty file to stand in for llama-server.exe."""
+    fd, path = tempfile.mkstemp(suffix=".exe")
+    os.close(fd)
+    return path
+
+
+def make_temp_model():
+    """Create a temporary empty file to stand in for a GGUF model."""
+    fd, path = tempfile.mkstemp(suffix=".gguf")
+    os.close(fd)
+    return path
+
+
+class TestRunResultAndProcessInfo(unittest.TestCase):
+    def test_run_result_defaults(self):
+        r = RunResult(success=False)
+        self.assertFalse(r.success)
+        self.assertIsNone(r.pid)
+        self.assertIsNone(r.error)
+
+    def test_process_info_fields(self):
+        info = ProcessInfo(
+            pid=1, port=8080, start_time=0.0,
+            model_path="m.gguf", ngl=20, ctx=2048, threads=8,
+        )
+        self.assertEqual(info.port, 8080)
+        self.assertEqual(info.ngl, 20)
+
+
+class TestLifecycleNoBinary(unittest.TestCase):
+    def test_is_running_false_before_start(self):
+        runner = LlamaRunner(bin_path="bin/does-not-exist.exe")
+        self.assertFalse(runner.is_running)
+        self.assertIsNone(runner.exit_code())
+        self.assertFalse(runner.crash_detected())
+
+    def test_start_missing_binary(self):
+        runner = LlamaRunner(bin_path="bin/missing.exe")
+        result = runner.start(model_path="models/m.gguf", ngl=0)
+        self.assertFalse(result.success)
+        self.assertIn("Binary not found", result.error)
+        self.assertFalse(runner.is_running)
+
+    def test_stop_when_not_running(self):
+        runner = LlamaRunner(bin_path="bin/llama-server.exe")
+        self.assertTrue(runner.stop())
+
+
+@patch("runner.llama_runner.subprocess.Popen")
+@patch("runner.llama_runner.urllib.request.urlopen")
+class TestStartSuccess(unittest.TestCase):
+    def test_start_creates_process_with_flags(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            result = runner.start(
+                model_path=model_path, ngl=20, ctx=4096, threads=8, port=8080
+            )
+
+            self.assertTrue(result.success)
+            self.assertEqual(result.pid, 1234)
+            self.assertEqual(result.port, 8080)
+            self.assertIsNotNone(result.startup_time_s)
+            self.assertTrue(runner.is_running)
+
+            # Check Popen was called with expected flags
+            args = mock_popen.call_args[0][0]
+            self.assertIn(bin_path, args)
+            self.assertIn("-m", args)
+            self.assertIn(model_path, args)
+            self.assertIn("-ngl", args)
+            self.assertIn("20", args)
+            self.assertIn("-c", args)
+            self.assertIn("4096", args)
+            self.assertIn("--port", args)
+            self.assertIn("8080", args)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_start_already_running(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            runner.start(model_path=model_path, ngl=0)
+
+            result = runner.start(model_path=model_path, ngl=0)
+            self.assertFalse(result.success)
+            self.assertIn("Already running", result.error)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+
+@patch("runner.llama_runner.subprocess.Popen")
+@patch("runner.llama_runner.urllib.request.urlopen")
+class TestCrashDetection(unittest.TestCase):
+    def test_crash_detected_after_nonzero_exit(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            # Start "running" (returncode=None), then simulate crash
+            fake = FakeProc(returncode=None)
+            mock_popen.return_value = fake
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            result = runner.start(model_path=model_path, ngl=0)
+            self.assertTrue(result.success)
+
+            # Now simulate the process crashing
+            fake.returncode = 1
+
+            self.assertFalse(runner.is_running)
+            self.assertTrue(runner.crash_detected())
+            self.assertEqual(runner.exit_code(), 1)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_no_crash_when_still_running(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            runner.start(model_path=model_path, ngl=0)
+
+            self.assertFalse(runner.crash_detected())
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_stop_terminates_process(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            fake = FakeProc(returncode=None)
+            mock_popen.return_value = fake
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            runner.start(model_path=model_path, ngl=0)
+
+            self.assertTrue(runner.stop())
+            self.assertFalse(runner.is_running)
+            self.assertTrue(fake._terminated)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+
+@patch("runner.llama_runner.subprocess.Popen")
+@patch("runner.llama_runner.urllib.request.urlopen")
+class TestReadinessTimeout(unittest.TestCase):
+    def test_start_fails_when_server_not_ready(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            # urlopen always raises -> server never ready
+            mock_urlopen.side_effect = OSError("connection refused")
+
+            runner = LlamaRunner(bin_path=bin_path)
+            result = runner.start(model_path=model_path, ngl=0, timeout_s=2)
+
+            self.assertFalse(result.success)
+            self.assertIn("did not become ready", result.error)
+            # stop() was called internally, so process should be cleaned up
+            self.assertFalse(runner.is_running)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+
+class TestLogCallback(unittest.TestCase):
+    @patch("runner.llama_runner.subprocess.Popen")
+    @patch("runner.llama_runner.urllib.request.urlopen")
+    def test_stdout_streamed_to_callback(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            lines = ["llama.cpp server starting", "listening on 0.0.0.0:8080"]
+            fake = FakeProc(returncode=None, stdout_lines=lines)
+            mock_popen.return_value = fake
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            captured = []
+            runner = LlamaRunner(bin_path=bin_path, log_callback=captured.append)
+            result = runner.start(model_path=model_path, ngl=0)
+            self.assertTrue(result.success)
+
+            # Give the streaming thread a moment to run
+            time.sleep(0.3)
+
+            joined = "\n".join(captured)
+            self.assertIn("[stdout] llama.cpp server starting", joined)
+            self.assertIn("[stdout] listening on 0.0.0.0:8080", joined)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+
+if __name__ == "__main__":
+    unittest.main()

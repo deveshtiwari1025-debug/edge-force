@@ -13,8 +13,8 @@ Run large AI models (including Mixture-of-Experts) on low-end laptops — one cl
 | Milestone | Goal | Status |
 |-----------|------|--------|
 | M0 | Architecture document | Done |
-| M1 | Hardware detection CLI + tests | Planned |
-| M2 | llama.cpp runner wrapper | Planned |
+| M1 | Hardware detection CLI + tests | Done |
+| M2 | llama.cpp runner wrapper | Done |
 | M3 | Model catalog + fit estimator | Planned |
 | M4 | Desktop UI shell | Planned |
 | M5 | Performance dashboard | Planned |
