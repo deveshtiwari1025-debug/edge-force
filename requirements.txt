@@ -1,0 +1,2 @@
+# EdgeForge M1 — Hardware detection
+# Pure standard library, no third-party packages required.

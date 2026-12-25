@@ -13,7 +13,7 @@ Run large AI models (including Mixture-of-Experts) on low-end laptops — one cl
 | Milestone | Goal | Status |
 |-----------|------|--------|
 | M0 | Architecture document | Done |
-| M1 | Hardware detection CLI + tests | Planned |
+| M1 | Hardware detection CLI + tests | Done |
 | M2 | llama.cpp runner wrapper | Planned |
 | M3 | Model catalog + fit estimator | Planned |
 | M4 | Desktop UI shell | Planned |
@@ -31,7 +31,7 @@ cd edgeforge
 copy .env.example .env   # add any local settings here
 
 # Run hardware detection (M1)
-cargo run --bin hardware-detect
+python cli/hardware_detect.py
 ```
 
 ## Safety rules
