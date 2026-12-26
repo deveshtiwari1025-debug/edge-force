@@ -31,7 +31,7 @@ cd edgeforge
 copy .env.example .env   # add any local settings here
 
 # Run hardware detection (M1)
-cargo run --bin hardware-detect
+python cli/hardware_detect.py
 ```
 
 ## Safety rules
