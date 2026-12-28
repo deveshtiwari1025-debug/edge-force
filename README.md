@@ -17,7 +17,7 @@ Run large AI models (including Mixture-of-Experts) on low-end laptops — one cl
 | M2 | llama.cpp runner wrapper | Done |
 | M3 | Model catalog + fit estimator | Done |
 | M4 | Desktop UI shell | Done |
-| M5 | Performance dashboard | Planned |
+| M5 | Performance dashboard | Done |
 | M6 | Packaging, README, REPORT.md | Planned |
 
 ## Quick start (once code exists)

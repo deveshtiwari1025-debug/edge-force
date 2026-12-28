@@ -16,7 +16,12 @@ import time
 import unittest
 from unittest.mock import patch
 
-from runner.llama_runner import LlamaRunner, ProcessInfo, RunResult
+from runner.llama_runner import (
+    LlamaRunner,
+    PerformanceMetrics,
+    ProcessInfo,
+    RunResult,
+)
 
 
 class FakeProc:
@@ -292,6 +297,99 @@ class TestLogCallback(unittest.TestCase):
         finally:
             os.unlink(bin_path)
             os.unlink(model_path)
+
+
+class TestPerformanceMetrics(unittest.TestCase):
+    def test_defaults(self):
+        m = PerformanceMetrics()
+        self.assertEqual(m.load_time_s, 0.0)
+        self.assertEqual(m.total_tokens, 0)
+        self.assertEqual(m.generation_time_s, 0.0)
+        self.assertEqual(m.tokens_per_second, 0.0)
+        self.assertEqual(m.peak_ram_mb, 0.0)
+        self.assertEqual(m.peak_vram_mb, 0.0)
+
+    def test_values(self):
+        m = PerformanceMetrics(
+            load_time_s=0.5,
+            total_tokens=50,
+            generation_time_s=2.0,
+            tokens_per_second=25.0,
+            peak_ram_mb=512.0,
+            peak_vram_mb=1024.0,
+        )
+        self.assertEqual(m.load_time_s, 0.5)
+        self.assertEqual(m.total_tokens, 50)
+        self.assertEqual(m.tokens_per_second, 25.0)
+
+
+@patch("runner.llama_runner.subprocess.Popen")
+@patch("runner.llama_runner.urllib.request.urlopen")
+class TestChatStream(unittest.TestCase):
+    def test_chat_stream_yields_tokens_and_metrics(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            # Fake SSE response: tokens then [DONE]
+            sse_lines = [
+                b"data: {\"content\": \"Hello\"}\n",
+                b"data: {\"content\": \" world\"}\n",
+                b"data: [DONE]\n",
+            ]
+            fake_proc = FakeProc(returncode=None)
+            mock_popen.return_value = fake_proc
+
+            class FakeResponse:
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def __iter__(self):
+                    return iter(sse_lines)
+
+            mock_urlopen.return_value = FakeResponse()
+
+            runner = LlamaRunner(bin_path=bin_path)
+            result = runner.start(model_path=model_path, ngl=0)
+            self.assertTrue(result.success)
+
+            tokens = []
+            metrics = None
+            for token, m in runner.chat_stream("Hello", port=8080):
+                if m is None:
+                    tokens.append(token)
+                else:
+                    metrics = m
+
+            self.assertEqual("".join(tokens), "Hello world")
+            self.assertIsNotNone(metrics)
+            self.assertEqual(metrics.total_tokens, 2)
+            self.assertGreater(metrics.tokens_per_second, 0)
+            self.assertGreaterEqual(metrics.load_time_s, 0)
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_chat_stream_when_not_running(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            runner = LlamaRunner(bin_path=bin_path)
+            # Don't call start() -> not running
+            tokens = []
+            metrics = None
+            for token, m in runner.chat_stream("Hello", port=8080):
+                tokens.append(token)
+                if m is not None:
+                    metrics = m
+            self.assertEqual(tokens, ["Error: llama.cpp server is not running."])
+            self.assertIsNone(metrics)
+        finally:
+            os.unlink(bin_path)
 
 
 if __name__ == "__main__":
