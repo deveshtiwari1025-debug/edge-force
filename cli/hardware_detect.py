@@ -138,7 +138,7 @@ def detect_ram() -> RamInfo:
 def detect_cpu() -> CpuInfo:
     """Detect CPU name, physical cores, logical cores via PowerShell CIM.
 
-    `wmic` is removed from newer Windows 11 builds, so we query
+    `wmic` is removed from newer Windows builds, so we query
     Win32_Processor through PowerShell instead.
     """
     text = _run(
@@ -157,7 +157,7 @@ def detect_cpu() -> CpuInfo:
         return CpuInfo("Unknown", 0, 0)
 
     # CSV output: header "Name","NumberOfCores","NumberOfLogicalProcessors"
-    # data line:  "AMD Ryzen 7 7435HS                             ","8","16"
+    # data line:  "Example CPU (x64)                             ","6","12"
     data_line = lines[1]
     parts = [p.strip().strip('"') for p in data_line.split(",")]
 

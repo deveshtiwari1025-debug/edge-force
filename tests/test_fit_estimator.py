@@ -16,8 +16,8 @@ from catalog.fit_estimator import (
 
 class TestUsableVram(unittest.TestCase):
     def test_usable_vram_is_90_percent(self):
-        gpu = {"vram_usable_mb": 3686}
-        self.assertAlmostEqual(usable_vram_gb(gpu), 3.6, places=1)
+        gpu = {"vram_usable_mb": 4608}
+        self.assertAlmostEqual(usable_vram_gb(gpu), 4.5, places=1)
 
     def test_usable_vram_none_gpu(self):
         self.assertEqual(usable_vram_gb(None), 0.0)
@@ -40,8 +40,8 @@ class TestLoadCatalog(unittest.TestCase):
 class TestEstimateModel(unittest.TestCase):
     def setUp(self):
         self.hardware_full_vram = {
-            "gpu": {"vram_usable_mb": 3686, "vram_total_mb": 4096},
-            "ram": {"total_gb": 16.0},
+            "gpu": {"vram_usable_mb": 4608, "vram_total_mb": 5120},
+            "ram": {"total_gb": 8.0},
         }
         self.hardware_no_gpu = {
             "gpu": None,
@@ -83,12 +83,12 @@ class TestEstimateModel(unittest.TestCase):
         self.assertAlmostEqual(result["needed_vram_gb"], round(expected_needed, 2), places=1)
 
     def test_medium_model_full_gpu_offload(self):
-        # 2.2 GB < 3.686 GB usable VRAM, so full offload
+        # 2.2 GB < 4.5 GB usable VRAM, so full offload
         result = estimate_model(self.medium_model, self.hardware_full_vram)
         self.assertIn("full GPU offload", result["verdict"])
 
     def test_model_larger_than_vram_partial(self):
-        # 5 GB > 3.686 GB usable VRAM, but fits in 16 GB RAM
+        # 5 GB > 4.5 GB usable VRAM, but fits in 8 GB RAM
         large_model = {
             "id": "test-large",
             "name": "Test Large",
@@ -116,8 +116,8 @@ class TestEstimateModel(unittest.TestCase):
 class TestEstimateAll(unittest.TestCase):
     def test_estimate_all_returns_results(self):
         hardware = {
-            "gpu": {"vram_usable_mb": 3686, "vram_total_mb": 4096},
-            "ram": {"total_gb": 16.0},
+            "gpu": {"vram_usable_mb": 4608, "vram_total_mb": 5120},
+            "ram": {"total_gb": 8.0},
         }
         results = estimate_all(hardware)
         self.assertEqual(len(results), 5)  # 5 models in catalog
@@ -128,8 +128,8 @@ class TestEstimateAll(unittest.TestCase):
 
     def test_estimate_all_has_full_offload_verdicts(self):
         hardware = {
-            "gpu": {"vram_usable_mb": 3686, "vram_total_mb": 4096},
-            "ram": {"total_gb": 16.0},
+            "gpu": {"vram_usable_mb": 4608, "vram_total_mb": 5120},
+            "ram": {"total_gb": 8.0},
         }
         results = estimate_all(hardware)
         verdicts = {r["verdict"] for r in results}
@@ -139,15 +139,15 @@ class TestEstimateAll(unittest.TestCase):
 class TestSummary(unittest.TestCase):
     def test_summary_structure(self):
         hardware = {
-            "gpu": {"vram_usable_mb": 3686, "vram_total_mb": 4096},
-            "ram": {"total_gb": 16.0},
+            "gpu": {"vram_usable_mb": 4608, "vram_total_mb": 5120},
+            "ram": {"total_gb": 8.0},
         }
         s = summary(hardware)
         self.assertIn("usable_vram_gb", s)
         self.assertIn("total_models", s)
         self.assertIn("counts_by_verdict", s)
         self.assertIn("results", s)
-        self.assertAlmostEqual(s["usable_vram_gb"], 3.6, places=1)
+        self.assertAlmostEqual(s["usable_vram_gb"], 4.5, places=1)
         self.assertEqual(s["total_models"], 5)
 
 

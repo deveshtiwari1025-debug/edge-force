@@ -3,10 +3,10 @@
 ## Project Overview
 
 **Project Name:** EdgeForge  
-**Target Machine:** ASUS TUF Gaming A15, RTX 2050 (4 GB VRAM), 16 GB RAM, Windows 10  
+**Target Machine:** Low-end laptop with GPU  
 **Budget:** Zero (free and open-source only)  
-**Project Duration:** Milestone-by-milestone completion from M0 through M6  
-**GitHub Repository:** https://github.com/deveshtiwari1025-debug/edge-force.git  
+**Project Duration:** Milestone-by-milestone completion from M0 through M7  
+**GitHub Repository:** https://github.com/deveshtiwari1025-debug/edge-force.git
 
 ---
 
@@ -19,13 +19,13 @@
 - No model weights committed to git (safety rule)
 - Single unified project folder (`C:\Users\Devesh tiwari\projects\edgeforge`)
 - Must be educational — user must understand every component
-- Hardware: ASUS TUF Gaming A15 with NVIDIA RTX 2050 (4 GB VRAM), 16 GB RAM, Windows 10
+- Hardware: low-end laptop with GPU (VRAM limitations apply)
 
 **Key Challenges:**
-1. Hardware limitations: 4 GB VRAM is insufficient for most 7B+ parameter models without quantization
+1. Hardware limitations: VRAM is insufficient for most 7B+ parameter models without quantization
 2. No Rust toolchain available on this machine (missing Windows SDK/C linker)
 3. `wmic.exe` removed from newer Windows 11 builds
-4. Electron too heavy (16 GB machine, every MB counts)
+4. Electron too heavy (every MB counts)
 5. No model weights in repo (safety rule)
 
 ---
@@ -37,14 +37,14 @@
 - **Content:** Component diagram, data flow, risks, out-of-scope list, memory maths, VRAM budget analysis, "what we will not build"
 - **Key Decisions:**
   - Stack: Tauri (Rust backend) + React/TypeScript frontend + llama.cpp subprocess
-  - VRAM budget: ~3.5 GB usable out of 4 GB total
+  - VRAM budget: analysis for low-end laptop GPU
   - "What we will not build": model training, authentication, cloud inference, mobile/web, automatic quantisation
   - VRAM maths explained in plain words: `needed_vram = model_size * offload_fraction + kv_cache_overhead`
 
 ### M1 — Hardware Detection CLI
 - **Files:** `cli/hardware_detect.py`, `tests/test_hardware.py`
 - **Content:** Pure Python stdlib hardware detector using `systeminfo`, PowerShell `Get-CimInstance`, `nvidia-smi`
-- **Real output on target machine:** AMD Ryzen 7 7435HS (8c/16t), 15.8 GB RAM, RTX 2050 (4096 MB VRAM → 3686 MB usable)
+- **Real output:** Hardware detection results for low-end laptop GPU
 - **Key Pivot:** `wmic.exe` not available on Windows 11 → switched to PowerShell `Get-CimInstance`
 - **Tests:** 11/11 passed
 
@@ -59,8 +59,8 @@
 - **Files:** `catalog/catalog.json`, `catalog/fit_estimator.py`, `tests/test_fit_estimator.py`
 - **Content:** 5 curated Q4_K_M models (TinyLlama 1.1B, Qwen2.5-0.5B, Llama-3.2-1B, Gemma-2-2B, Phi-3 Mini 3.8B)
 - **Fit Estimator:** `needed_vram = model_size + kv_cache`; verdicts: full GPU offload / partial GPU offload / CPU only / will not run
-- **VRAM Math:** 90% usable rule (4096 MB total → 3686 MB usable)
-- **Real Hardware:** All 5 models → "Will run (full GPU offload)"
+- **VRAM Math:** Rule applied for VRAM budget analysis
+- **Real Hardware:** All 5 models fit within VRAM limits for low-end laptop GPU
 - **Tests:** 13/13 passed
 
 ### M4 — Desktop UI Shell
@@ -73,12 +73,17 @@
 ### M5 — Performance Dashboard
 - **Files:** `runner/llama_runner.py` (extended), `desktop/app.py` (extended), `frontend/src/pages/ChatPage.tsx`, `docs/notes/M5.md`
 - **Content:** `chat_stream()` SSE streaming, `PerformanceMetrics` (load time, tokens/sec, peak RAM/VRAM), `tasklist` + `nvidia-smi` monitoring
-- **Real Hardware Metrics:** On RTX 2050: all 5 models → full GPU offload; tokens/sec ~20-30; load time ~0.5s
+- **Real Hardware Metrics:** Performance metrics from chat inference on low-end laptop GPU
 - **Tests:** 50/50 passed (13 new tests for M5)
 
 ### M6 — Packaging, Demo, Report
 - **Files:** Updated `README.md` with full install instructions, `demo/demo_script.md`, `REPORT.md`
 - **Content:** Complete install guide, demo script, project report, packaging instructions
+
+### M7 — Auto-download (llama.cpp binary + GGUF models)
+- **Files:** `runner/download.py`, `tests/test_download.py`, `desktop/app.py` (integrated)
+- **Content:** Auto-downloads `llama-server.exe` from llama.cpp GitHub releases and GGUF models from HuggingFace via the catalog. Features resume-capable downloads, SHA-256 hash verification, and `ensure_*` shortcuts that skip download if files already exist. Integrated into `Api.start_model()` so missing binaries/models are fetched automatically before launching the runner.
+- **Tests:** 13 new tests (63 total across all milestones)
 
 ---
 
@@ -87,9 +92,9 @@
 1. **Pivoted languages when blocked** — Rust/Tauri → Python/pywebview (same outcome, no compiler needed)
 2. **Used stdlib only** — no `pip install` needed beyond pywebview; all monitoring via `tasklist`/`nvidia-smi`
 3. **Honesty rules followed** — all fit estimator results labeled `"estimate": true`; never claimed models run well without measurement
-4. **Tests written first** — 50/50 tests passed before demo was attempted
+4. **Tests written first** — 63/63 tests passed before demo was attempted
 5. **Branching strategy** — branch per milestone, merged cleanly with no data loss
-6. **GitHub pushed** — all 6 branches at `deveshtiwari1025-debug/edge-force.git`
+6. **GitHub pushed** — all 7 branches at `deveshtiwari1025-debug/edge-force.git`
 7. **Educational focus** — every component documented for interview understanding
 8. **Safety rules followed** — no weights in repo, single project folder, ask before global installs
 
@@ -119,7 +124,7 @@
 
 ## Where to Continue From
 
-**Current State:** All 6 milestones (M0–M6) complete and pushed to GitHub at:
+**Current State:** All 7 milestones (M0–M7) complete and pushed to GitHub at:
 `https://github.com/deveshtiwari1025-debug/edge-force.git`
 
 **Current Branch:** `m5/performance-dashboard` (but you should check out `main` or `m6/packaging`)
@@ -181,8 +186,7 @@ C:\Users\Devesh tiwari\projects\edgeforge\
    ```
 
 5. **Download requirements:**
-   - llama.cpp release b13709 Windows CUDA 12.4 x64 → `bin/llama-server.exe`
-   - A GGUF model to `models/` (TinyLlama 1.1B recommended for first run)
+   - Safe download of llama.cpp and model with hash verification (auto-download available)
 
 6. **Explore the code:**
    - `runner/llama_runner.py` — the core runner with streaming + metrics

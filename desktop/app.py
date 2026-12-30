@@ -8,6 +8,7 @@ Usage:
     .venv\\Scripts\\python.exe desktop\\app.py
 """
 
+import json
 import os
 import sys
 from typing import Optional
@@ -20,6 +21,7 @@ sys.path.insert(0, PROJECT_ROOT)
 
 from cli.hardware_detect import detect_hardware  # noqa: E402
 from catalog.fit_estimator import summary  # noqa: E402
+from runner.download import DownloadError, ensure_llama_binary, ensure_model  # noqa: E402
 from runner.llama_runner import LlamaRunner, PerformanceMetrics  # noqa: E402
 
 # Path to the built React frontend
@@ -77,10 +79,23 @@ class Api:
                 "error": "A model is already running. Stop it first.",
             }
 
-        if not os.path.isfile(model_path):
-            return {"success": False, "error": f"Model not found: {model_path}"}
+        # Ensure llama.cpp binary exists (download if missing).
+        # If download fails (e.g. no network), fall back to the default path;
+        # LlamaRunner.start() will surface a clear "binary not found" error.
+        try:
+            bin_path = ensure_llama_binary()
+        except DownloadError:
+            bin_path = "bin/llama-server.exe"
 
-        runner = LlamaRunner(bin_path="bin/llama-server.exe")
+        # Ensure model file exists (download from catalog if missing).
+        if not os.path.isfile(model_path):
+            downloaded = self._download_model_from_catalog(model_path)
+            if downloaded:
+                model_path = downloaded
+            else:
+                return {"success": False, "error": f"Model not found: {model_path}"}
+
+        runner = LlamaRunner(bin_path=bin_path)
         result = runner.start(
             model_path=model_path,
             ngl=ngl,
@@ -102,6 +117,35 @@ class Api:
             }
         else:
             return {"success": False, "error": result.error}
+
+    def _download_model_from_catalog(self, model_path: str) -> Optional[str]:
+        """Try to download a model from the catalog if its filename matches.
+
+        Looks up ``model_path``'s basename in ``catalog.json``. If a matching
+        entry is found, downloads the model via :func:`ensure_model` and
+        returns the local path. Returns ``None`` if no match or download fails.
+
+        Args:
+            model_path: The model path requested by the frontend.
+
+        Returns:
+            The local path to the downloaded model, or None.
+        """
+        catalog_path = os.path.join(PROJECT_ROOT, "catalog", "catalog.json")
+        try:
+            with open(catalog_path, "r", encoding="utf-8") as f:
+                catalog = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return None
+
+        filename = os.path.basename(model_path)
+        for m in catalog.get("models", []):
+            if m.get("filename") == filename:
+                try:
+                    return ensure_model(m["id"])
+                except DownloadError:
+                    return None
+        return None
 
     def stop_model(self) -> dict:
         """Stop the running llama.cpp server.

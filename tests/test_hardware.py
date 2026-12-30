@@ -25,9 +25,9 @@ from cli.hardware_detect import (
 
 class TestExtractHelpers(unittest.TestCase):
     def test_extract_line_parses_label_value(self):
-        text = "OS Name:                   Microsoft Windows 11 Pro\nOS Version: 10.0.22631\n"
-        self.assertEqual(_extract_line(text, "OS Name"), "Microsoft Windows 11 Pro")
-        self.assertEqual(_extract_line(text, "OS Version"), "10.0.22631")
+        text = "OS Name:                   Microsoft Windows 10\nOS Version: 10.0.19045\n"
+        self.assertEqual(_extract_line(text, "OS Name"), "Microsoft Windows 10")
+        self.assertEqual(_extract_line(text, "OS Version"), "10.0.19045")
         self.assertIsNone(_extract_line(text, "Missing Label"))
 
     def test_extract_mb_parses_memory_values(self):
@@ -101,13 +101,13 @@ class TestHardwareDetection(unittest.TestCase):
             os=OsInfo("Windows", "11", "x64"),
             cpu=CpuInfo("Test CPU", 4, 8),
             ram=RamInfo(16.0, 8.0),
-            gpu=GpuInfo("Test GPU", 4096, 3686),
+            gpu=GpuInfo("Test GPU", 5120, 4608),
         )
         data = spec.to_dict()
         self.assertEqual(data["os"]["name"], "Windows")
         self.assertEqual(data["cpu"]["logical_cores"], 8)
         self.assertEqual(data["ram"]["total_gb"], 16.0)
-        self.assertEqual(data["gpu"]["vram_usable_mb"], 3686)
+        self.assertEqual(data["gpu"]["vram_usable_mb"], 4608)
 
     def test_hardware_spec_gpu_none(self):
         spec = HardwareSpec(

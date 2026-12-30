@@ -2,7 +2,7 @@
 
 **Project:** EdgeForge — one-click local AI model runner for low-end laptops
 **Author:** Devesh Tiwari (with ZCode agent)
-**Target machine:** ASUS TUF Gaming A15, RTX 2050 (4 GB VRAM), 16 GB RAM, Windows 10
+**Target machine:** Low-end laptop with GPU
 **Milestone:** M0 — Architecture (stop here; wait for "go" before M1)
 **Status:** Draft / proposed
 
@@ -10,7 +10,7 @@
 
 ## 1. Goals & Scope
 
-Run large AI models (including Mixture-of-Experts) on a 4 GB VRAM laptop with one click.
+Run large AI models (including Mixture-of-Experts) on a low-end laptop with one click.
 
 **MVP scope (per product brief):**
 
@@ -143,10 +143,10 @@ Run large AI models (including Mixture-of-Experts) on a 4 GB VRAM laptop with on
 
 A model's GGUF file size is the **weight memory** — it must fit in RAM (and ideally VRAM for GPU offload).
 
-To run on GPU, llama.cpp loads layers into VRAM. With 4 GB VRAM (~3.5 GB usable):
+To run on GPU, llama.cpp loads layers into VRAM. With low-end laptop GPU VRAM:
 
 - **Q4_K_M (4-bit):** ~1 GB per 1B parameters. A 7B model ≈ 4–5 GB weights → too big for full GPU offload; partial offload (some layers on GPU, rest on CPU RAM) or CPU-only.
-- **Q8_0 (8-bit):** ~2 GB per 1B parameters. A 3B model ≈ 6 GB → won't fit 4 GB VRAM even partially.
+- **Q8_0 (8-bit):** ~2 GB per 1B parameters. A 3B model ≈ 6 GB → won't fit low-end laptop GPU even partially.
 - **Small models (0.5B–3B, Q4_K_M):** 0.5–4 GB weights → can partially or fully offload to GPU.
 
 **Formula (estimate):**
@@ -155,7 +155,7 @@ To run on GPU, llama.cpp loads layers into VRAM. With 4 GB VRAM (~3.5 GB usable)
 needed_vram = model_weight_size_gb * offload_fraction + kv_cache_overhead
 ```
 
-If `needed_vram > 3.5 GB`, verdict = "Will not run (GPU)" — suggest CPU-only or smaller quant.
+If `needed_vram` exceeds usable VRAM, verdict = "Will not run (GPU)" — suggest CPU-only or a smaller quantized model.
 
 This is labeled an **estimate** until we measure with M5.
 
@@ -166,11 +166,11 @@ This is labeled an **estimate** until we measure with M5.
 | Risk | Mitigation |
 |------|------------|
 | llama.cpp subprocess crashes or hangs | Backend watches exit code, restarts or reports error; timeout on startup |
-| 4 GB VRAM too small for most 7B+ models | Fit estimator warns; catalog prioritises small quantised models |
+| Limited VRAM on entry-level laptop GPUs (too small for most 7B+ models) | Fit estimator warns; catalog prioritises small quantised models |
 | Downloading multi-GB models on slow network | Progress bar, resume support, user can cancel |
 | Tauri IPC latency for streaming tokens | Batch events; use llama.cpp HTTP server for chat instead of IPC stream |
 | GGUF files are large — must not be committed to git | `.gitignore` blocks `*.gguf`; models stored outside repo |
-| No CUDA on the RTX 2050? | Verify nvidia-smi works; fallback to CPU with clear warning |
+| No CUDA on the low-end laptop GPU? | Verify nvidia-smi works; fallback to CPU with clear warning |
 
 ---
 

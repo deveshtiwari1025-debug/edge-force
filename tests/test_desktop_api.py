@@ -35,9 +35,9 @@ class TestApi(unittest.TestCase):
             "cpu": {"name": "Test CPU", "physical_cores": 8, "logical_cores": 16},
             "ram": {"total_gb": 16.0, "available_gb": 8.0},
             "gpu": {
-                "name": "NVIDIA RTX 2050",
-                "vram_total_mb": 4096,
-                "vram_usable_mb": 3686,
+                "name": "NVIDIA GPU",
+                "vram_total_mb": 5120,
+                "vram_usable_mb": 4608,
             },
         }
         results = self.api.estimate_fit(hardware)
