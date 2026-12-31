@@ -7,6 +7,8 @@
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
 
+> **Status: Public showcase (no external contributions).** This is a personal portfolio repository; external pull requests and contributions are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What it is
 
 EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) entirely on your own machine — no API keys, no accounts, no cloud, nothing to pay. It auto-detects your hardware, estimates whether each model will fit in your VRAM/RAM, downloads the llama.cpp server and model files for you, and gives you a chat window with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded.
