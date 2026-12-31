@@ -1,0 +1,25 @@
+{
+  "name": "cpu-only-8gb",
+  "description": "Simulated CPU-only machine: 8 GB system RAM, no GPU. Good for tiny quantized models only.",
+  "os": {
+    "name": "Linux",
+    "version": "unknown",
+    "architecture": "x86_64",
+    "source": "profile",
+    "uncertain": true
+  },
+  "cpu": {
+    "name": "unknown",
+    "physical_cores": 4,
+    "logical_cores": 4,
+    "source": "profile",
+    "uncertain": true
+  },
+  "ram": {
+    "total_gb": 8.0,
+    "available_gb": 6.0,
+    "source": "profile",
+    "uncertain": false
+  },
+  "gpu": null
+}

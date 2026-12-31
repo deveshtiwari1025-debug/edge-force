@@ -1,0 +1,32 @@
+{
+  "name": "desktop-32gb-24gb-vram",
+  "description": "Simulated desktop: 32 GB system RAM, 24 GB VRAM GPU.",
+  "os": {
+    "name": "Windows",
+    "version": "unknown",
+    "architecture": "x64",
+    "source": "profile",
+    "uncertain": true
+  },
+  "cpu": {
+    "name": "unknown",
+    "physical_cores": 8,
+    "logical_cores": 16,
+    "source": "profile",
+    "uncertain": true
+  },
+  "ram": {
+    "total_gb": 32.0,
+    "available_gb": 28.0,
+    "source": "profile",
+    "uncertain": false
+  },
+  "gpu": {
+    "name": "NVIDIA GPU",
+    "vram_total_mb": 24576,
+    "vram_usable_mb": 22118,
+    "source": "profile",
+    "uncertain": false,
+    "unified_memory": false
+  }
+}

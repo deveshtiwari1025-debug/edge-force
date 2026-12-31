@@ -1,0 +1,32 @@
+{
+  "name": "workstation-64gb-48gb-vram",
+  "description": "Simulated workstation: 64 GB system RAM, 48 GB VRAM GPU.",
+  "os": {
+    "name": "Linux",
+    "version": "unknown",
+    "architecture": "x86_64",
+    "source": "profile",
+    "uncertain": true
+  },
+  "cpu": {
+    "name": "unknown",
+    "physical_cores": 16,
+    "logical_cores": 32,
+    "source": "profile",
+    "uncertain": true
+  },
+  "ram": {
+    "total_gb": 64.0,
+    "available_gb": 56.0,
+    "source": "profile",
+    "uncertain": false
+  },
+  "gpu": {
+    "name": "NVIDIA GPU",
+    "vram_total_mb": 49152,
+    "vram_usable_mb": 44236,
+    "source": "profile",
+    "uncertain": false,
+    "unified_memory": false
+  }
+}
