@@ -361,10 +361,11 @@ class TestChatStream(unittest.TestCase):
         bin_path = make_temp_bin()
         model_path = make_temp_model()
         try:
-            # Fake SSE response: tokens then [DONE]
+            # Fake SSE response in OpenAI /v1/chat/completions format.
             sse_lines = [
-                b"data: {\"content\": \"Hello\"}\n",
-                b"data: {\"content\": \" world\"}\n",
+                b'data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}\n',
+                b'data: {"choices":[{"delta":{"content":" world"},"finish_reason":null}]}\n',
+                b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
                 b"data: [DONE]\n",
             ]
             fake_proc = FakeProc(returncode=None)
@@ -389,18 +390,74 @@ class TestChatStream(unittest.TestCase):
             self.assertTrue(result.success)
 
             tokens = []
+            final_token = None
             metrics = None
             for token, m in runner.chat_stream("Hello", port=8080):
                 if m is None:
                     tokens.append(token)
                 else:
+                    final_token = token
                     metrics = m
 
             self.assertEqual("".join(tokens), "Hello world")
+            self.assertEqual(final_token, "")
             self.assertIsNotNone(metrics)
             self.assertEqual(metrics.total_tokens, 2)
             self.assertGreater(metrics.tokens_per_second, 0)
             self.assertGreaterEqual(metrics.load_time_s, 0)
+
+            # Verify chat-completions endpoint, messages and stop sequences.
+            req = mock_urlopen.call_args[0][0]
+            self.assertEqual(
+                req.full_url, "http://127.0.0.1:8080/v1/chat/completions"
+            )
+            payload = json.loads(req.data.decode())
+            self.assertTrue(payload["stream"])
+            self.assertEqual(payload["max_tokens"], 128)
+            self.assertEqual(payload["messages"][0]["role"], "system")
+            self.assertTrue(payload["messages"][0]["content"])
+            self.assertEqual(
+                payload["messages"][-1],
+                {"role": "user", "content": "Hello"},
+            )
+            self.assertIn("</s>", payload["stop"])
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_chat_stream_stops_on_finish_reason(self, mock_urlopen, mock_popen):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            sse_lines = [
+                b'data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":null}]}\n',
+                b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+                b'data: {"choices":[{"delta":{"content":"IGNORED"},"finish_reason":null}]}\n',
+                b"data: [DONE]\n",
+            ]
+            mock_popen.return_value = FakeProc(returncode=None)
+
+            class FakeResponse:
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def __iter__(self):
+                    return iter(sse_lines)
+
+            mock_urlopen.return_value = FakeResponse()
+            runner = LlamaRunner(bin_path=bin_path)
+            runner.start(model_path=model_path, ngl=0)
+
+            tokens = []
+            for token, m in runner.chat_stream("Hello", port=8080):
+                if m is None:
+                    tokens.append(token)
+            self.assertEqual(tokens, ["Hi"])
         finally:
             os.unlink(bin_path)
             os.unlink(model_path)
@@ -421,6 +478,20 @@ class TestChatStream(unittest.TestCase):
             self.assertIsNone(metrics)
         finally:
             os.unlink(bin_path)
+
+
+class TestProcessRam(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows working-set test")
+    def test_reads_working_set_for_current_process(self):
+        runner = LlamaRunner(bin_path="bin/llama-server.exe")
+        runner._proc = FakeProc(pid=os.getpid())
+        ram_mb = runner._get_process_ram_mb()
+        self.assertIsNotNone(ram_mb)
+        self.assertGreater(ram_mb, 1.0)
+
+    def test_returns_none_without_process(self):
+        runner = LlamaRunner(bin_path="bin/llama-server.exe")
+        self.assertIsNone(runner._get_process_ram_mb())
 
 
 if __name__ == "__main__":
