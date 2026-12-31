@@ -1,2 +1,7 @@
-# EdgeForge M1 — Hardware detection
-# Pure standard library, no third-party packages required.
+# EdgeForge project dependencies (installed into the project-local .venv only).
+# Third-party packages imported by the code:
+#   pywebview  - desktop shell (desktop/app.py)
+#   pytest     - test runner (tests/)
+# Everything else (hardware detection, fit estimator, runner, download) is stdlib-only.
+pywebview>=4.0
+pytest>=7.0
