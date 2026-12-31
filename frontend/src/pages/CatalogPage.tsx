@@ -128,9 +128,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ hardware, verdicts, setVerdic
   const lockAll = busy !== null || anyRunning;
 
   const verdictColor = (verdict: string) => {
-    if (verdict.includes("full GPU offload")) return "bg-green-100 text-green-800";
-    if (verdict.includes("partial GPU offload")) return "bg-yellow-100 text-yellow-800";
-    if (verdict.includes("CPU only")) return "bg-orange-100 text-orange-800";
+    if (verdict === "Runs well") return "bg-green-100 text-green-800";
+    if (verdict === "Runs with offload, slower") return "bg-yellow-100 text-yellow-800";
     return "bg-red-100 text-red-800";
   };
 
@@ -179,12 +178,13 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ hardware, verdicts, setVerdic
             <thead>
               <tr className="border-b border-gray-200 text-gray-500 text-xs uppercase">
                 <th className="pb-3">Model</th>
-                <th className="pb-3">Size</th>
-                <th className="pb-3">Quantization</th>
+                <th className="pb-3">Quant</th>
                 <th className="pb-3">Context</th>
-                <th className="pb-3">Needed VRAM</th>
-                <th className="pb-3">Usable VRAM</th>
-                <th className="pb-3">Est. -ngl</th>
+                <th className="pb-3">Weights</th>
+                <th className="pb-3">KV cache</th>
+                <th className="pb-3">Overhead</th>
+                <th className="pb-3">Total</th>
+                <th className="pb-3">Layers (GPU / RAM)</th>
                 <th className="pb-3">Verdict</th>
                 <th className="pb-3">Action</th>
               </tr>
@@ -193,7 +193,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ hardware, verdicts, setVerdic
               {verdicts.map((v) => {
                 const isRunningRow = activeRowId === v.model_id;
                 const isBusyRow = busy?.modelId === v.model_id;
-                const unsupported = v.verdict === "Will not run";
+                const unsupported = v.verdict === "Won't fit";
                 const error = rowErrors[v.model_id];
 
                 return (
@@ -202,18 +202,24 @@ const CatalogPage: React.FC<CatalogPageProps> = ({ hardware, verdicts, setVerdic
                     className={`border-b border-gray-100 ${isRunningRow ? "bg-green-50" : ""}`}
                   >
                     <td className="py-3">{v.name}</td>
-                    <td className="py-3">{v.size_gb} GB</td>
-                    <td className="py-3">{v.quantizations.join(", ")}</td>
+                    <td className="py-3">{v.quantization}</td>
                     <td className="py-3">{v.context_size}</td>
-                    <td className="py-3">{v.needed_vram_gb.toFixed(2)} GB</td>
-                    <td className="py-3">{v.usable_vram_gb.toFixed(1)} GB</td>
-                    <td className="py-3">{v.estimated_ngl}</td>
-                    <td className="py-3">
+                    <td className="py-3">{v.memory.weights_gb.toFixed(2)} GB</td>
+                    <td className="py-3">{v.memory.kv_cache_gb.toFixed(2)} GB</td>
+                    <td className="py-3">{v.memory.runtime_overhead_gb.toFixed(2)} GB</td>
+                    <td className="py-3">{v.memory.total_gb.toFixed(2)} GB</td>
+                    <td className="py-3">{v.gpu_layers} / {v.ram_layers}</td>
+                    <td className="py-3" title={v.detail}>
                       <span className={`px-2 py-1 rounded text-xs font-medium ${verdictColor(v.verdict)}`}>
                         {v.verdict}
                       </span>
                       {v.estimate && (
                         <span className="text-[10px] text-gray-400 ml-1">(estimate)</span>
+                      )}
+                      {v.suggestions.length > 0 && (
+                        <p className="mt-1 text-[11px] text-gray-500 max-w-xs">
+                          {v.suggestions[0]}
+                        </p>
                       )}
                     </td>
                     <td className="py-3 align-top">

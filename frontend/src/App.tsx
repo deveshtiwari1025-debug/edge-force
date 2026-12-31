@@ -16,17 +16,40 @@ export interface HardwareSpec {
   } | null;
 }
 
+export interface ModelMemory {
+  weights_gb: number;
+  active_weights_gb: number;
+  kv_cache_gb: number;
+  runtime_overhead_gb: number;
+  total_gb: number;
+}
+
 export interface ModelVerdict {
   model_id: string;
   name: string;
-  size_gb: number;
+  quantization: string;
   quantizations: string[];
+  size_gb: number;
   context_size: number;
-  needed_vram_gb: number;
+  total_layers: number;
+  gpu_layers: number;
+  ram_layers: number;
+  memory: ModelMemory;
+  moe: boolean;
+  total_parameters_b: number;
+  active_parameters_b: number;
   usable_vram_gb: number;
-  system_ram_gb: number;
-  estimated_ngl: number;
+  usable_ram_gb: number;
+  vram_used_gb: number;
+  ram_used_gb: number;
+  unified_memory: boolean;
   verdict: string;
+  mode: string;
+  detail: string;
+  suggestions: string[];
+  estimated_ngl: number;
+  needed_vram_gb: number;
+  system_ram_gb: number;
   confidence: string;
   estimate: boolean;
 }
