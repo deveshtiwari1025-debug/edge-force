@@ -1,0 +1,8 @@
+OS Name:                   Microsoft Windows 11 Pro
+OS Version:                10.0.22631 N/A Build 22631
+OS Manufacturer:           Microsoft Corporation
+OS Configuration:          Standalone Workstation
+OS Build Type:             Multiprocessor Free
+System Type:               x64-based PC
+Total Physical Memory:     16,384 MB
+Available Physical Memory: 8,192 MB

@@ -1,0 +1,4 @@
+machdep.cpu.brand_string: Apple M1 Pro
+hw.ncpu: 8
+hw.physicalcpu: 4
+hw.memsize: 17179869184

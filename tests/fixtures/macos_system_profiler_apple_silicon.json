@@ -1,0 +1,14 @@
+{
+  "SPDisplaysDataType": [
+    {
+      "_name": "Apple M1 Pro",
+      "spdisplays_chip": "Apple M1 Pro",
+      "spdisplays_displays": [
+        {
+          "_name": "Built-in Retina Display",
+          "spdisplays_resolution": "3024 x 1964 Retina"
+        }
+      ]
+    }
+  ]
+}
