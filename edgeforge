@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# EdgeForge CLI launcher for Git Bash, Linux and macOS:
+#   ./edgeforge recommend --profile laptop-16gb-4gb-vram
+# Windows CMD/PowerShell: use edgeforge.cmd
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+    PY="$ROOT/.venv/Scripts/python.exe"
+elif [ -x "$ROOT/.venv/bin/python" ]; then
+    PY="$ROOT/.venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PY="python3"
+else
+    PY="python"
+fi
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m cli.edgeforge "$@"
