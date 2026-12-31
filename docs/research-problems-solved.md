@@ -8,7 +8,7 @@ building a local-LLM desktop app on constrained hardware.
 
 ### The problem
 
-A low-end laptop GPU (e.g. RTX 2050-class) advertises 4 GB of VRAM, but the
+A low-end laptop GPU (e.g. entry-level (~4 GB VRAM)) advertises 4 GB of VRAM, but the
 model cannot use all of it. Windows and the display driver reserve memory, and
 llama.cpp itself needs VRAM for the KV cache and runtime overhead. Naively
 comparing "model size vs. total VRAM" overcommits and causes out-of-memory

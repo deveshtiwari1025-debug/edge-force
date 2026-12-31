@@ -2,7 +2,6 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11-blue.svg)](https://www.microsoft.com/windows)
 [![Milestones M0–M7 complete](https://img.shields.io/badge/Milestones-M0%20%E2%80%93%20M7-green.svg)](REPORT.md)
 [![63 tests passing](https://img.shields.io/badge/Tests-63%20passing-brightgreen.svg)](tests/)
 
@@ -12,10 +11,18 @@ Run large AI models (including Mixture-of-Experts) on low-end laptops — one cl
 
 EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) entirely on your own machine — no API keys, no accounts, no cloud, nothing to pay. It auto-detects your hardware, estimates whether each model will fit in your VRAM/RAM, downloads the llama.cpp server and model files for you, and gives you a chat window with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded.
 
+EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only the machine it runs on and works on Windows, Linux, and macOS. If detection fails or is unsure it returns `"unknown"` and says so — it never guesses.
+
 ## Features
 
 - **One-click model run** — pick a model from the catalog, EdgeForge downloads and starts it (M7 auto-download).
-- **Hardware auto-detection** — OS, CPU, RAM, GPU, VRAM via Windows built-ins (`systeminfo`, PowerShell CIM, `nvidia-smi`) (M1).
+- **Hardware auto-detection** — OS, CPU, RAM, GPU, VRAM via each machine's own built-in tools:
+  - Windows: `systeminfo`, PowerShell `Get-CimInstance`, `nvidia-smi`
+  - Linux: `/etc/os-release`, `uname -m`, `/proc/cpuinfo`, `/proc/meminfo`, `lspci`, `nvidia-smi`
+  - macOS: `sw_vers`, `sysctl`, `system_profiler`
+  Pure stdlib — no third-party packages, no C compiler, and nothing is tuned to any particular laptop. (M1)
+- **Cross-platform detection, tested with fixtures** — the Linux and macOS detectors are exercised against recorded sample outputs of the real commands in `tests/fixtures/`. They are **NOT TESTED ON REAL HARDWARE** (the maintainer's machine is Windows only). See `docs/running-on-any-laptop.md`.
+- **Simulated hardware profiles** — JSON profiles in `profiles/` plus a `--profile <name>` flag let anyone test or demo without owning the hardware. See "Test on simulated hardware" below. (A2/A3)
 - **Fit estimator** — predicts full GPU offload / partial offload / CPU only / will not run for every catalog model, labeled as an estimate (M3).
 - **llama.cpp runner** — isolated subprocess with crash detection, SIGTERM→SIGKILL shutdown, live log streaming, HTTP readiness polling (M2/M5).
 - **Chat + performance dashboard** — streaming chat UI with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded. (M5)
@@ -51,7 +58,7 @@ EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) 
 
 ### Prerequisites
 
-- **Windows 10/11** (targeted at low-end laptops, but works on other hardware)
+- **Windows 10/11** (desktop shell target; hardware detection also runs on Linux and macOS)
 - **Python 3.10+** (Python 3.13 used for development)
 - **Node.js 18+** and **npm** (for building the frontend)
 - **Git** (for cloning)
@@ -110,6 +117,68 @@ On first launch, EdgeForge will auto-download the llama.cpp server binary and yo
 
 Auto-download uses SHA-256 hash verification when hashes are provided, and supports resuming interrupted downloads.
 
+## Test on simulated hardware (`--profile`)
+
+You do not need to own a GPU (or any specific machine) to test EdgeForge. The `profiles/` directory contains simulated hardware profiles, and `cli/hardware_detect.py` has a `--profile <name>` flag that runs detection against a profile instead of the live machine:
+
+```bash
+# List available profiles
+.venv\Scripts\python.exe cli/hardware_detect.py --list-profiles
+
+# Detect as if running on an entry-level laptop (16 GB RAM, 4 GB VRAM)
+.venv\Scripts\python.exe cli/hardware_detect.py --profile laptop-16gb-4gb-vram
+
+# Detect as if running on an Apple Silicon Mac (16 GB unified memory)
+.venv\Scripts\python.exe cli/hardware_detect.py --profile apple-m-16gb-unified
+```
+
+The six profiles are:
+
+| Profile | OS | RAM | GPU / VRAM |
+|---------|----|-----|------------|
+| `cpu-only-8gb` | Linux | 8 GB | none (CPU only) |
+| `laptop-16gb-4gb-vram` | Windows | 16 GB | 4 GB VRAM |
+| `laptop-16gb-8gb-vram` | Linux | 16 GB | 8 GB VRAM |
+| `desktop-32gb-24gb-vram` | Windows | 32 GB | 24 GB VRAM |
+| `apple-m-16gb-unified` | macOS | 16 GB | unified memory (no dedicated VRAM) |
+| `workstation-64gb-48gb-vram` | Linux | 64 GB | 48 GB VRAM |
+
+Tests run against all six profiles (parametrized), so they pass on any machine — not only the one that runs the tests. See `tests/test_hardware.py` and `tests/test_fit_estimator.py`.
+
+## Example machines
+
+EdgeForge adapts to whatever machine it runs on. Here are three different machines and what the fit estimator (an estimate, labeled `"estimate": true`) predicts for the catalog:
+
+| Machine | RAM | GPU/VRAM | TinyLlama 1.1B (0.63 GB) | Phi-3 Mini 3.8B (2.2 GB) |
+|---------|-----|----------|--------------------------|--------------------------|
+| Entry-level laptop | 16 GB | 4 GB VRAM | full GPU offload | full GPU offload |
+| Apple Silicon Mac | 16 GB | unified memory | CPU only | CPU only |
+| Workstation | 64 GB | 48 GB VRAM | full GPU offload | full GPU offload |
+
+Verdicts come from `profiles/` via `--profile`, not from the maintainer's laptop. Every verdict carries `"estimate": true` until backed by real measurement (M5).
+
+## Hardware detection
+
+Detection reads only the machine it runs on. There are **no default hardware values** anywhere — if a value cannot be determined it is reported as `"unknown"` with `"uncertain": true`, and the app keeps running.
+
+Run the detector directly:
+
+```bash
+.venv\Scripts\python.exe cli/hardware_detect.py
+```
+
+Sample output shape (values vary by machine):
+
+```json
+{
+  "os": { "name": "Microsoft Windows 11", "version": "10.0.22631", "architecture": "x64-based PC", "source": "systeminfo", "uncertain": false },
+  "cpu": { "name": "...", "physical_cores": 6, "logical_cores": 12, "source": "powershell Win32_Processor", "uncertain": false },
+  "ram": { "total_gb": 16.0, "available_gb": 12.0, "source": "systeminfo", "uncertain": false },
+  "gpu": { "name": "NVIDIA GPU", "vram_total_mb": 4096, "vram_usable_mb": 3686, "source": "nvidia-smi", "uncertain": false }
+}
+```
+
+On a machine without an NVIDIA GPU, `gpu` falls back to the OS video-controller query (name only, VRAM reported as `unknown`), or `null` on a CPU-only machine.
 
 ### Alternative: Run components individually
 
@@ -121,7 +190,7 @@ python cli/hardware_detect.py
 .venv\Scripts\python.exe -m pytest tests/ -v   # 63 tests
 ```
 
-### Auto-download (M7)
+## Auto-download (M7)
 
 `runner/download.py` provides functions to download the llama.cpp server binary and GGUF models:
 
@@ -144,29 +213,28 @@ CLI usage:
 
 Downloads resume if interrupted and verify SHA-256 hashes when provided.
 
-
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                   EdgeForge Desktop App                  │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │ Hardware page│  │ Catalog page │  │ Chat page    │   │
-│  │ (React/TS)   │  │ (React/TS)   │  │ (React/TS)   │   │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘   │
-│         │                 │                 │           │
-│         └─────────────────┼─────────────────┘           │
-│                           │ pywebview JS↔Python bridge   │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │ Hardware     │  │ Model Catalog│  │ Model Runner │   │
-│  │ Detector     │  │ + Fit Estim. │  │ (llama.cpp   │   │
-│  │ (Python)     │  │ (Python)     │  │  subprocess) │   │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘   │
-│         │                 │                 │           │
-│         └─────────────────┴─────────────────┘           │
-│                           │ subprocess stdout/stderr     │
-│                  llama-server.exe (downloaded release)   │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                  EdgeForge Desktop App                       │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
+│  │ Hardware page│  │ Catalog page │  │ Chat page    │       │
+│  │ (React/TS)   │  │ (React/TS)   │  │ (React/TS)   │       │
+│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘       │
+│         │                 │                 │               │
+│         └─────────────────┼─────────────────┘               │
+│                           │ pywebview JS↔Python bridge       │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
+│  │ Hardware     │  │ Model Catalog│  │ Model Runner │       │
+│  │ Detector     │  │ + Fit Estim. │  │ (llama.cpp   │       │
+│  │ (Python)     │  │ (Python)     │  │  subprocess) │       │
+│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘       │
+│         │                 │                 │               │
+│         └─────────────────┴─────────────────┘               │
+│                           │ subprocess stdout/stderr         │
+│                  llama-server.exe (downloaded release)      │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ### Stack decisions (and why)
@@ -174,9 +242,10 @@ Downloads resume if interrupted and verify SHA-256 hashes when provided.
 | Layer | Choice | Why |
 |-------|--------|-----|
 | Frontend | React + TypeScript (Vite) | Familiar, fast iteration, rich ecosystem |
-| Desktop shell | pywebview (Python) | No C compiler needed on this machine (Tauri/Rust was blocked by missing Windows SDK linker). Uses OS WebView2. |
+| Desktop shell | pywebview (Python) | No C compiler needed; uses OS WebView2 |
 | Inference | llama.cpp server (subprocess) | Industry standard for local GGUF inference; subprocess isolation keeps the app alive if llama.cpp crashes |
 | Model catalog | JSON (user-editable) | Transparent, no database needed |
+| Hardware detection | Python stdlib | Runs on Windows/Linux/macOS with no compiler or third-party package |
 | Packaging | venv + manual frontend build | Zero-cost, no installer tooling |
 
 ## Final Report
@@ -189,6 +258,7 @@ See [`REPORT.md`](REPORT.md) for the honest end-of-project report.
 - No model weights committed to git. Models live in `models/` (git-ignored).
 - No `*.gguf`, `*.bin`, `*.pt`, etc. committed.
 - Work on a git branch per milestone.
+- No machine-specific values in code or docs — no specific GPU models, CPU names, or RAM sizes as "this machine's" specs. Use generic values in tests and illustrative examples.
 
 ## Contributing
 

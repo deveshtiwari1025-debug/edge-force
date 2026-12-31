@@ -1,19 +1,21 @@
-# Running EdgeForge on Any Laptop
+# Running EdgeForge on Any Machine
 
 EdgeForge is designed to run on low-end laptops — you do **not** need a specific
 machine, a specific GPU model, or 16 GB of RAM. This page covers the minimum
-requirements, supported GPUs, CUDA compatibility, and what to expect on
-different hardware.
+requirements, supported GPUs, and what to expect on different hardware.
+
+EdgeForge auto-detects the machine it runs on (Windows, Linux, or macOS) and
+reports `"unknown"` for anything it cannot determine. It never guesses.
 
 ## Minimum requirements
 
 | Component | Minimum | Notes |
 |-----------|---------|-------|
-| OS | Windows 10 or 11 | WebView2 runtime required (built into Windows 11; installable on Windows 10) |
+| OS | Windows 10/11, Linux, or macOS | Hardware detection is cross-platform; the desktop shell (pywebview + WebView2) targets Windows |
 | Python | 3.10+ | 3.13 used for development |
 | Node.js | 18+ | Only needed to build the React frontend (`npm install && npm run build`) |
-| GPU | Any NVIDIA GPU with CUDA support | CPU-only fallback works but is slow |
-| VRAM | 4 GB recommended | 2–4 GB can run small quantized models (0.5B–3B) with partial GPU offload |
+| GPU | Any GPU supported by the llama.cpp build you use | CPU-only fallback works but is slow |
+| VRAM | 2–4 GB recommended | Small quantized models (0.5B–3B) fit with full or partial GPU offload |
 | RAM | 4 GB | 8 GB+ gives more headroom for larger models |
 | Disk | ~5 GB | llama.cpp binary (~100 MB) + one GGUF model (~0.4–2.5 GB) |
 | Network | Required once | To download the llama.cpp binary and model on first launch |
@@ -23,30 +25,24 @@ There is no account, no API key, and no paid service. Everything runs locally.
 ## Supported GPUs
 
 EdgeForge uses [llama.cpp](https://github.com/ggerganov/llama.cpp) with its CUDA
-build, so any CUDA-capable NVIDIA GPU works:
+build by default, so any CUDA-capable NVIDIA GPU works. llama.cpp also ships
+CPU-only and other builds; you can point `runner/download.py` at a different
+release via its `url` parameter.
 
-- **Entry-level laptop GPUs** (e.g. RTX 2050-class, 4 GB VRAM): small models
-  (TinyLlama 1.1B, Qwen2.5 0.5B, Llama-3.2 1B) run well with full or partial
-  GPU offload. Larger models fall back to CPU or partial offload and run slower.
+- **Entry-level laptop GPUs** (~4 GB VRAM): small models (TinyLlama 1.1B,
+  Qwen2.5 0.5B, Llama-3.2 1B) run well with full or partial GPU offload. Larger
+  models fall back to CPU or partial offload and run slower.
 - **Mid-range laptop GPUs** (6–8 GB VRAM): most catalog models (up to ~3B–7B
   quantized) fit comfortably with partial GPU offload.
-- **No NVIDIA GPU / no CUDA**: llama.cpp still runs on CPU. The fit estimator
-  reports "Will run (CPU only, likely slow)".
-
-AMD and Intel GPUs are not supported by the default CUDA binary; you can
-download a different llama.cpp release (CPU-only, ROCm, etc.) and point
-`runner/download.py` at it via the `url` parameter.
-
-## CUDA compatibility
-
-The default llama.cpp release (b13709) ships with the **CUDA 12.x runtime**.
-llama.cpp CUDA builds support NVIDIA GPUs of compute capability 3.5 and above,
-which covers essentially every NVIDIA GPU sold in the last decade, including
-entry-level laptop GPUs such as the RTX 2050 (compute 8.7).
+- **No GPU / CPU only**: llama.cpp still runs on CPU. The fit estimator reports
+  "Will run (CPU only, likely slow)".
+- **Apple Silicon**: unified memory is shared between CPU and GPU; there is no
+  separate dedicated VRAM. Detection reports the GPU with `unified_memory: true`
+  and `vram_total_mb: null`.
 
 You do not need to install the CUDA Toolkit to run EdgeForge — the llama.cpp
-binary bundles what it needs. You only need an NVIDIA driver that supports
-CUDA 12 (any recent Game Ready or Studio driver).
+binary bundles what it needs. You only need an NVIDIA driver that supports the
+CUDA version the build requires.
 
 ## VRAM budget — what fits where
 
@@ -54,8 +50,8 @@ llama.cpp offloads model layers to GPU VRAM with the `-ngl` flag. EdgeForge's
 fit estimator (M3) predicts this for you, but here is the rule of thumb for
 Q4_K_M (4-bit) quantized models:
 
-| Model size | VRAM needed (approx.) | Runs on 4 GB VRAM? | Runs on 8 GB VRAM? |
-|------------|-----------------------|--------------------|--------------------|
+| Model size | VRAM needed (approx.) | Runs on ~4 GB VRAM? | Runs on ~8 GB VRAM? |
+|------------|-----------------------|---------------------|---------------------|
 | 0.5B (~0.4 GB) | ~0.5 GB | Yes, full offload | Yes, full offload |
 | 1.1B (~0.6 GB) | ~0.7 GB | Yes, full offload | Yes, full offload |
 | 2B (~1.3 GB) | ~1.4 GB | Yes, full offload | Yes, full offload |
@@ -65,7 +61,39 @@ Q4_K_M (4-bit) quantized models:
 These are estimates — EdgeForge labels every verdict `"estimate": true` and the
 M5 dashboard measures real tokens/sec, RAM, and VRAM during actual inference.
 
-## How to run (any laptop)
+## Test on simulated hardware (`--profile`)
+
+You do not need to own any of these machines. The `profiles/` directory holds six
+simulated hardware profiles and `cli/hardware_detect.py --profile <name>` runs
+detection against one:
+
+```bash
+# Entry-level laptop (16 GB RAM, 4 GB VRAM)
+.venv\Scripts\python.exe cli/hardware_detect.py --profile laptop-16gb-4gb-vram
+
+# Apple Silicon Mac (16 GB unified memory)
+.venv\Scripts\python.exe cli/hardware_detect.py --profile apple-m-16gb-unified
+
+# Workstation (64 GB RAM, 48 GB VRAM)
+.venv\Scripts\python.exe cli/hardware_detect.py --profile workstation-64gb-48gb-vram
+
+# List all profiles
+.venv\Scripts\python.exe cli/hardware_detect.py --list-profiles
+```
+
+The full list: `cpu-only-8gb`, `laptop-16gb-4gb-vram`,
+`laptop-16gb-8gb-vram`, `desktop-32gb-24gb-vram`,
+`apple-m-16gb-unified`, `workstation-64gb-48gb-vram`.
+
+## Cross-platform detection — NOT TESTED ON REAL HARDWARE
+
+The Linux and macOS hardware detectors are implemented and tested against
+recorded sample outputs of the real commands in `tests/fixtures/`. They are
+**NOT TESTED ON REAL HARDWARE** — the maintainer's machine is Windows only.
+Windows detection runs live on this machine; Linux/macOS detection is exercised
+only via fixtures. See `tests/test_hardware.py`.
+
+## How to run (any machine)
 
 ```bash
 # 1. Clone
@@ -74,21 +102,23 @@ cd edgeforge
 
 # 2. Python environment
 python -m venv .venv
-.venv\Scripts\Activate.ps1     # PowerShell
-# or: .venv\Scripts\activate.bat   # CMD
+.venv\Scripts\Activate.ps1     # PowerShell (Windows)
+# source .venv/bin/activate    # Linux/macOS
 
 # 3. Python dependencies
-.venv\Scripts\pip.exe install pywebview pytest
+.venv\Scripts\pip.exe install pywebview pytest   # Windows
+# pip install pywebview pytest                    # Linux/macOS
 
 # 4. Build the React frontend
 cd frontend && npm install && npm run build && cd ..
 
 # 5. Run the app
-.venv\Scripts\python.exe desktop\app.py
+.venv\Scripts\python.exe desktop\app.py   # Windows
+# python desktop/app.py                     # Linux/macOS
 ```
 
-On first launch, EdgeForge auto-downloads `llama-server.exe` and your chosen
-GGUF model (SHA-256 verified, resume-capable). You can also pre-download:
+On first launch, EdgeForge auto-downloads `llama-server` and your chosen GGUF
+model (SHA-256 verified, resume-capable). You can also pre-download:
 
 ```bash
 # llama.cpp binary only
@@ -115,7 +145,8 @@ GGUF model (SHA-256 verified, resume-capable). You can also pre-download:
 | Problem | Likely cause | Fix |
 |---------|--------------|-----|
 | Window doesn't open / blank | WebView2 missing | Install WebView2 runtime from Microsoft |
-| `llama-server.exe` not found | Download failed or blocked | Re-run `runner/download.py --llama`; check firewall/proxy |
+| `llama-server` not found | Download failed or blocked | Re-run `runner/download.py --llama`; check firewall/proxy |
 | Download hash mismatch | Corrupted download | File is deleted automatically; re-run the download |
 | Model won't start | VRAM too small | Pick a smaller model from the catalog or use CPU-only |
 | Chat is slow | CPU fallback / partial offload | Expected on low-end VRAM; try a smaller quantized model |
+| Hardware detection returns "unknown" | Command not available or output changed | Detection is defensive; the app keeps running with what it knows |

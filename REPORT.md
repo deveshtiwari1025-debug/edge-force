@@ -17,7 +17,7 @@
 **Constraints Applied:**
 - No paid APIs or accounts (zero budget)
 - No model weights committed to git (safety rule)
-- Single unified project folder (`C:\Users\Devesh tiwari\projects\edgeforge`)
+- Single unified project folder (`<project-root>`)
 - Must be educational — user must understand every component
 - Hardware: low-end laptop with GPU (VRAM limitations apply)
 
@@ -131,7 +131,7 @@
 
 **Directory Structure:**
 ```
-C:\Users\Devesh tiwari\projects\edgeforge\
+<project-root>/
 ├── .gitignore
 ├── LICENSE
 ├── README.md          ← Full install instructions + milestone table
@@ -163,7 +163,7 @@ C:\Users\Devesh tiwari\projects\edgeforge\
 
 1. **Run the demo:**
    ```bash
-   cd C:\Users\Devesh tiwari\projects\edgeforge
+   cd <project-root>
    cd frontend && npm run build && cd ..
    .venv\Scripts\python.exe desktop\app.py
    ```

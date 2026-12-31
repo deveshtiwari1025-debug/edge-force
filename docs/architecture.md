@@ -1,9 +1,9 @@
 # EdgeForge — Architecture Document (M0)
 
 **Project:** EdgeForge — one-click local AI model runner for low-end laptops
-**Author:** Devesh Tiwari (with ZCode agent)
-**Target machine:** Low-end laptop with GPU
-**Milestone:** M0 — Architecture (stop here; wait for "go" before M1)
+**Maintained by:** the EdgeForge project
+**Target machine:** any low-end laptop with a GPU (not tuned to a specific machine)
+**Milestone:** M0 — Architecture
 **Status:** Draft / proposed
 
 ---
@@ -47,7 +47,7 @@ Run large AI models (including Mixture-of-Experts) on a low-end laptop with one 
 
 **Rejected alternatives and why:**
 
-- **Electron:** Higher RAM overhead; on a 16 GB machine every MB counts.
+- **Electron:** Higher RAM overhead; on a memory-constrained machine every MB counts.
 - **Pure Python backend:** Easier for the user to read, but subprocess management and packaging a desktop installer is clunkier; Rust/Tauri gives a smaller, faster binary.
 - **llama.cpp as a Rust library (cargo-llama):** Possible, but running it as a subprocess keeps the backend isolated from crashes and makes stdout streaming simpler. Revisited if subprocess proves fragile.
 
