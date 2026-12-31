@@ -10,7 +10,7 @@ Run large AI models (including Mixture-of-Experts) on low-end laptops — one cl
 
 ## What it is
 
-EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) entirely on your own machine — no API keys, no accounts, no cloud, nothing to pay. It auto-detects your hardware, estimates whether each model will fit in your VRAM/RAM, downloads the llama.cpp server and model files for you, and gives you a chat window with a real performance dashboard (tokens/sec, load time, peak RAM/VRAM).
+EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) entirely on your own machine — no API keys, no accounts, no cloud, nothing to pay. It auto-detects your hardware, estimates whether each model will fit in your VRAM/RAM, downloads the llama.cpp server and model files for you, and gives you a chat window with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded.
 
 ## Features
 
@@ -18,7 +18,7 @@ EdgeForge is a desktop app that lets you download and run quantized LLMs (GGUF) 
 - **Hardware auto-detection** — OS, CPU, RAM, GPU, VRAM via Windows built-ins (`systeminfo`, PowerShell CIM, `nvidia-smi`) (M1).
 - **Fit estimator** — predicts full GPU offload / partial offload / CPU only / will not run for every catalog model, labeled as an estimate (M3).
 - **llama.cpp runner** — isolated subprocess with crash detection, SIGTERM→SIGKILL shutdown, live log streaming, HTTP readiness polling (M2/M5).
-- **Chat + performance dashboard** — streaming chat with real tokens/sec, load time, peak RAM/VRAM metrics (M5).
+- **Chat + performance dashboard** — streaming chat UI with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded. (M5)
 - **Desktop shell** — pywebview + React/TypeScript (Vite) with Hardware, Catalog, and Chat pages (M4).
 - **Zero cost, zero auth** — stdlib-only where possible, no paid APIs, nothing committed over ~100 MB (models and binaries are git-ignored).
 
@@ -178,10 +178,6 @@ Downloads resume if interrupted and verify SHA-256 hashes when provided.
 | Inference | llama.cpp server (subprocess) | Industry standard for local GGUF inference; subprocess isolation keeps the app alive if llama.cpp crashes |
 | Model catalog | JSON (user-editable) | Transparent, no database needed |
 | Packaging | venv + manual frontend build | Zero-cost, no installer tooling |
-
-## Demo Script
-
-See [`demo/demo_script.md`](demo/demo_script.md) for a step-by-step walkthrough.
 
 ## Final Report
 

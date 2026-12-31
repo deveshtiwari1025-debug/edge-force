@@ -46,14 +46,14 @@
 - **Content:** Pure Python stdlib hardware detector using `systeminfo`, PowerShell `Get-CimInstance`, `nvidia-smi`
 - **Real output:** Hardware detection results for low-end laptop GPU
 - **Key Pivot:** `wmic.exe` not available on Windows 11 → switched to PowerShell `Get-CimInstance`
-- **Tests:** 11/11 passed
+- **Tests:** test_hardware.py — 11 passed
 
 ### M2 — llama.cpp Runner Wrapper
 - **Files:** `runner/llama_runner.py`, `tests/test_runner.py`
 - **Content:** Start/stop/stream/crash handling for llama.cpp subprocess; HTTP readiness polling; SIGTERM→SIGKILL shutdown; background log streaming threads
 - **llama.cpp Release:** b13709, Windows CUDA 12.4 x64 zip
 - **Key Pivot:** `subprocess.Popen` can't link without Windows SDK → switched to pure Python (no C compiler needed)
-- **Tests:** 12/12 passed
+- **Tests:** test_runner.py — 15 passed (lifecycle, crash, readiness, chat streaming, metrics)
 
 ### M3 — Model Catalog + Fit Estimator
 - **Files:** `catalog/catalog.json`, `catalog/fit_estimator.py`, `tests/test_fit_estimator.py`
@@ -61,29 +61,29 @@
 - **Fit Estimator:** `needed_vram = model_size + kv_cache`; verdicts: full GPU offload / partial GPU offload / CPU only / will not run
 - **VRAM Math:** Rule applied for VRAM budget analysis
 - **Real Hardware:** All 5 models fit within VRAM limits for low-end laptop GPU
-- **Tests:** 13/13 passed
+- **Tests:** test_fit_estimator.py — 13 passed
 
 ### M4 — Desktop UI Shell
 - **Files:** `frontend/` (Vite + React + TypeScript), `desktop/app.py`, `tests/test_desktop_api.py`
 - **Content:** Vite + React + TypeScript with 3 pages (Hardware, Catalog, Chat); pywebview desktop app
 - **Key Pivot:** Tauri (Rust) can't compile (no Windows SDK linker) → pivoted to pywebview + React/Vite
 - **API Bridge:** `window.pywebview.api.detect_hardware()`, `estimate_fit()`, `start_model()`, `stop_model()`, `chat()`
-- **Tests:** 4/4 passed
+- **Tests:** test_desktop_api.py — 11 passed
 
 ### M5 — Performance Dashboard
 - **Files:** `runner/llama_runner.py` (extended), `desktop/app.py` (extended), `frontend/src/pages/ChatPage.tsx`, `docs/notes/M5.md`
 - **Content:** `chat_stream()` SSE streaming, `PerformanceMetrics` (load time, tokens/sec, peak RAM/VRAM), `tasklist` + `nvidia-smi` monitoring
-- **Real Hardware Metrics:** Performance metrics from chat inference on low-end laptop GPU
-- **Tests:** 50/50 passed (13 new tests for M5)
+- **Real Hardware Metrics:** measured numbers not yet recorded (no benchmark/run result saved in the repo)
+- **Tests:** metric/chat tests live in test_runner.py and test_desktop_api.py (counted above)
 
 ### M6 — Packaging, Demo, Report
-- **Files:** Updated `README.md` with full install instructions, `demo/demo_script.md`, `REPORT.md`
+- **Files:** Updated `README.md` with full install instructions and `REPORT.md`
 - **Content:** Complete install guide, demo script, project report, packaging instructions
 
 ### M7 — Auto-download (llama.cpp binary + GGUF models)
 - **Files:** `runner/download.py`, `tests/test_download.py`, `desktop/app.py` (integrated)
 - **Content:** Auto-downloads `llama-server.exe` from llama.cpp GitHub releases and GGUF models from HuggingFace via the catalog. Features resume-capable downloads, SHA-256 hash verification, and `ensure_*` shortcuts that skip download if files already exist. Integrated into `Api.start_model()` so missing binaries/models are fetched automatically before launching the runner.
-- **Tests:** 13 new tests (63 total across all milestones)
+- **Tests:** test_download.py — 13 passed
 
 ---
 
@@ -92,7 +92,7 @@
 1. **Pivoted languages when blocked** — Rust/Tauri → Python/pywebview (same outcome, no compiler needed)
 2. **Used stdlib only** — no `pip install` needed beyond pywebview; all monitoring via `tasklist`/`nvidia-smi`
 3. **Honesty rules followed** — all fit estimator results labeled `"estimate": true`; never claimed models run well without measurement
-4. **Tests written first** — 63/63 tests passed before demo was attempted
+4. **Tests written first** — full suite green in this session: 63 passed, 0 failed, 0 skipped (test_hardware 11, test_runner 15, test_fit_estimator 13, test_desktop_api 11, test_download 13)
 5. **Branching strategy** — branch per milestone, merged cleanly with no data loss
 6. **GitHub pushed** — all 7 branches at `deveshtiwari1025-debug/edge-force.git`
 7. **Educational focus** — every component documented for interview understanding
@@ -140,8 +140,6 @@ C:\Users\Devesh tiwari\projects\edgeforge\
 │   └── fit_estimator.py ← VRAM budget analysis
 ├── cli/
 │   └── hardware_detect.py ← Hardware detection CLI
-├── demo/
-│   └── demo_script.md ← Step-by-step walkthrough
 ├── docs/
 │   ├── architecture.md ← M0 architecture
 │   ├── notes/M0-M5.md ← Teaching notes
