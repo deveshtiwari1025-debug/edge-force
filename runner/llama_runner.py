@@ -165,15 +165,18 @@ class LlamaRunner:
         if self.is_running:
             return RunResult(success=False, error="Already running")
 
-        if not os.path.isfile(self.bin_path):
+        abs_bin_path = os.path.abspath(self.bin_path)
+        abs_model_path = os.path.abspath(model_path)
+
+        if not os.path.isfile(abs_bin_path):
             return RunResult(success=False, error=f"Binary not found: {self.bin_path}")
 
-        if not os.path.isfile(model_path):
+        if not os.path.isfile(abs_model_path):
             return RunResult(success=False, error=f"Model not found: {model_path}")
 
         cmd = [
-            self.bin_path,
-            "-m", model_path,
+            abs_bin_path,
+            "-m", abs_model_path,
             "-c", str(ctx),
             "-ngl", str(ngl),
             "-t", str(threads),
@@ -181,6 +184,9 @@ class LlamaRunner:
             "--port", str(port),
         ]
 
+        # Launch from the binary's directory so Windows resolves sibling DLLs
+        # (llama-server-impl.dll, ggml*.dll, etc.) next to llama-server.exe.
+        bin_dir = os.path.dirname(abs_bin_path)
         start = time.time()
         try:
             self._proc = subprocess.Popen(
@@ -189,6 +195,7 @@ class LlamaRunner:
                 stderr=subprocess.PIPE,
                 text=True,
                 bufsize=1,
+                cwd=bin_dir,
             )
         except Exception as exc:  # binary missing, permission, etc.
             return RunResult(success=False, error=f"Failed to start: {exc}")

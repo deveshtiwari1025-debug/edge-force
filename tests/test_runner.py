@@ -166,6 +166,37 @@ class TestStartSuccess(unittest.TestCase):
             self.assertIn("4096", args)
             self.assertIn("--port", args)
             self.assertIn("8080", args)
+
+            # Runner must launch from the binary's directory so Windows finds
+            # sibling DLLs (llama-server-impl.dll, ggml*.dll).
+            self.assertEqual(
+                mock_popen.call_args[1].get("cwd"),
+                os.path.dirname(os.path.abspath(bin_path)),
+            )
+        finally:
+            os.unlink(bin_path)
+            os.unlink(model_path)
+
+    def test_start_resolves_relative_paths_against_binary_dir(
+        self, mock_urlopen, mock_popen
+    ):
+        bin_path = make_temp_bin()
+        model_path = make_temp_model()
+        try:
+            mock_popen.return_value = FakeProc(returncode=None)
+            mock_urlopen.return_value = FakeUrlopen(status=200)
+
+            runner = LlamaRunner(bin_path=bin_path)
+            result = runner.start(model_path=model_path, ngl=0)
+
+            self.assertTrue(result.success)
+            args = mock_popen.call_args[0][0]
+            self.assertEqual(args[0], os.path.abspath(bin_path))
+            self.assertIn(os.path.abspath(model_path), args)
+            self.assertEqual(
+                mock_popen.call_args[1].get("cwd"),
+                os.path.dirname(os.path.abspath(bin_path)),
+            )
         finally:
             os.unlink(bin_path)
             os.unlink(model_path)

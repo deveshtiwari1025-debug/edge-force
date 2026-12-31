@@ -296,6 +296,60 @@ class TestDownloadLlamaBinary(unittest.TestCase):
             if os.path.isfile(zip_path):
                 os.unlink(zip_path)
 
+    def test_download_llama_binary_extracts_all_dlls_flattened(
+        self, mock_urlopen
+    ):
+        zip_fd, zip_path = tempfile.mkstemp(suffix=".zip")
+        os.close(zip_fd)
+        try:
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                prefix = "llama-b13866-bin-win-cuda-12.4-x64/"
+                zf.writestr(prefix + "llama-server.exe", b"server")
+                zf.writestr(prefix + "llama-server-impl.dll", b"impl")
+                zf.writestr(prefix + "ggml-cuda.dll", b"cuda")
+                zf.writestr(prefix + "ggml.dll", b"ggml")
+                zf.writestr(prefix + "README.txt", b"not runtime")
+            with open(zip_path, "rb") as f:
+                mock_urlopen.return_value = FakeResponse(f.read())
+
+            dest_dir = tempfile.mkdtemp()
+            try:
+                result = download_llama_binary(
+                    url="https://example.com/llama-test.zip",
+                    dest_dir=dest_dir,
+                    filename="llama-server.exe",
+                )
+                self.assertEqual(
+                    result, os.path.join(dest_dir, "llama-server.exe")
+                )
+                expected = {
+                    "llama-server.exe": b"server",
+                    "llama-server-impl.dll": b"impl",
+                    "ggml-cuda.dll": b"cuda",
+                    "ggml.dll": b"ggml",
+                }
+                for name, content in expected.items():
+                    path = os.path.join(dest_dir, name)
+                    self.assertTrue(os.path.isfile(path), name)
+                    with open(path, "rb") as f:
+                        self.assertEqual(f.read(), content)
+                # Subfolder is flattened, non-runtime files are not extracted.
+                self.assertFalse(
+                    os.path.isdir(
+                        os.path.join(
+                            dest_dir, "llama-b13866-bin-win-cuda-12.4-x64"
+                        )
+                    )
+                )
+                self.assertFalse(
+                    os.path.isfile(os.path.join(dest_dir, "README.txt"))
+                )
+            finally:
+                shutil.rmtree(dest_dir, ignore_errors=True)
+        finally:
+            if os.path.isfile(zip_path):
+                os.unlink(zip_path)
+
 
 def _model_entry(**overrides):
     entry = {

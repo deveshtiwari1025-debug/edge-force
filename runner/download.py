@@ -303,17 +303,18 @@ def download_llama_binary(
     expected_sha256: Optional[str] = None,
     progress: Optional[Callable[[int, int], None]] = None,
 ) -> str:
-    """Download the llama.cpp server binary.
+    """Download the llama.cpp server binary and its DLL runtime files.
 
     Downloads a zip archive from GitHub releases, extracts ``llama-server.exe``
-    into ``dest_dir``, and removes the zip.
+    plus all ``.dll`` files into ``dest_dir`` (flattened from any subfolders),
+    and removes the zip.
 
     Args:
         version: Optional llama.cpp release tag (e.g. "b13866"). If None and
             ``url`` is None, the latest GitHub release containing a Windows
             CUDA x64 zip asset is resolved dynamically.
         url: Override the download URL (skips release lookup).
-        dest_dir: Directory to place the extracted binary in.
+        dest_dir: Directory to place the extracted binary and DLLs in.
         filename: Name of the output binary (default: llama-server.exe).
         expected_sha256: Optional SHA-256 of the binary (not the zip).
         progress: Optional progress callback.
@@ -344,22 +345,36 @@ def download_llama_binary(
 
     download_file(zip_url, zip_path, progress=_zip_progress)
 
-    # Extract just the server binary from the zip.
+    # Extract the server binary and all DLL runtime files from the zip,
+    # flattening any subfolders into dest_dir so llama-server.exe finds its
+    # sibling DLLs (e.g. llama-server-impl.dll, ggml-cuda.dll) next to it.
     out_path = os.path.join(dest_dir, filename)
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
-            # Find the server binary inside the zip (case-insensitive).
             server_name = None
+            dll_entries = []
             for name in zf.namelist():
-                if os.path.basename(name).lower() == "llama-server.exe":
+                base = os.path.basename(name)
+                if not base:
+                    continue  # directory entry
+                lower = base.lower()
+                if lower == "llama-server.exe" and server_name is None:
                     server_name = name
-                    break
+                elif lower.endswith(".dll"):
+                    dll_entries.append((name, base))
+
             if server_name is None:
                 raise DownloadError(
                     f"llama-server.exe not found in {zip_url}"
                 )
+
             with zf.open(server_name) as src, open(out_path, "wb") as dst:
                 shutil.copyfileobj(src, dst, length=_CHUNK_SIZE)
+
+            for entry_name, base in dll_entries:
+                dll_path = os.path.join(dest_dir, base)
+                with zf.open(entry_name) as src, open(dll_path, "wb") as dst:
+                    shutil.copyfileobj(src, dst, length=_CHUNK_SIZE)
     finally:
         # Always remove the zip after extraction (success or failure).
         if os.path.isfile(zip_path):
