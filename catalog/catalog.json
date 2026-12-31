@@ -9,7 +9,14 @@
       "size_gb": 0.63,
       "quantizations": ["Q4_K_M"],
       "context_size": 2048,
-      "parameters_b": 1.1
+      "parameters_b": 1.1,
+      "architecture": {
+        "layers": 22,
+        "hidden_size": 2048,
+        "attention_heads": 32,
+        "kv_heads": 4,
+        "head_dim": 64
+      }
     },
     {
       "id": "qwen2.5-0.5b-instruct",
@@ -20,7 +27,14 @@
       "size_gb": 0.37,
       "quantizations": ["Q4_K_M"],
       "context_size": 131072,
-      "parameters_b": 0.5
+      "parameters_b": 0.49,
+      "architecture": {
+        "layers": 24,
+        "hidden_size": 896,
+        "attention_heads": 14,
+        "kv_heads": 2,
+        "head_dim": 64
+      }
     },
     {
       "id": "llama-3.2-1b-instruct",
@@ -31,7 +45,14 @@
       "size_gb": 0.62,
       "quantizations": ["Q4_K_M"],
       "context_size": 131072,
-      "parameters_b": 1.0
+      "parameters_b": 1.24,
+      "architecture": {
+        "layers": 16,
+        "hidden_size": 2048,
+        "attention_heads": 32,
+        "kv_heads": 8,
+        "head_dim": 64
+      }
     },
     {
       "id": "gemma-2-2b-it",
@@ -42,7 +63,14 @@
       "size_gb": 1.3,
       "quantizations": ["Q4_K_M"],
       "context_size": 8192,
-      "parameters_b": 2.0
+      "parameters_b": 2.61,
+      "architecture": {
+        "layers": 26,
+        "hidden_size": 2304,
+        "attention_heads": 8,
+        "kv_heads": 4,
+        "head_dim": 256
+      }
     },
     {
       "id": "phi-3-mini-4k-instruct",
@@ -53,7 +81,14 @@
       "size_gb": 2.2,
       "quantizations": ["Q4_K_M"],
       "context_size": 4096,
-      "parameters_b": 3.8
+      "parameters_b": 3.82,
+      "architecture": {
+        "layers": 32,
+        "hidden_size": 3072,
+        "attention_heads": 32,
+        "kv_heads": 32,
+        "head_dim": 96
+      }
     }
   ]
 }
