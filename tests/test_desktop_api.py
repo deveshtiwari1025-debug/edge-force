@@ -212,5 +212,86 @@ class TestApi(unittest.TestCase):
             os.unlink(model_path)
 
 
+    @patch("desktop.app.ensure_llama_binary")
+    @patch("desktop.app.ensure_model")
+    @patch("desktop.app.LlamaRunner")
+    def test_start_model_by_catalog_id_downloads(
+        self, mock_runner_class, mock_ensure_model, mock_ensure_bin
+    ):
+        mock_ensure_bin.return_value = "bin/llama-server.exe"
+        mock_ensure_model.return_value = "models/TinyLlama-Q4_K_M.gguf"
+        mock_runner = MagicMock()
+        mock_runner.is_running = True
+        mock_runner.start.return_value = MagicMock(
+            success=True, pid=7, port=8080, startup_time_s=1.2
+        )
+        mock_runner_class.return_value = mock_runner
+
+        with patch(
+            "desktop.app.os.path.isfile",
+            side_effect=lambda p: p != "tinyllama-1.1b-chat",
+        ):
+            result = self.api.start_model(
+                model_path="tinyllama-1.1b-chat", ngl=10
+            )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["model_id"], "tinyllama-1.1b-chat")
+        mock_ensure_model.assert_called_once()
+        self.assertEqual(self.api._current_model_id, "tinyllama-1.1b-chat")
+        status = self.api.get_status()
+        self.assertEqual(status["model_id"], "tinyllama-1.1b-chat")
+        self.assertIsNone(status["error"])
+
+    @patch("desktop.app.ensure_llama_binary")
+    @patch("desktop.app.ensure_model")
+    @patch("desktop.app.LlamaRunner")
+    def test_start_model_download_error_is_reported(
+        self, mock_runner_class, mock_ensure_model, mock_ensure_bin
+    ):
+        from runner.download import DownloadError
+
+        mock_ensure_bin.return_value = "bin/llama-server.exe"
+        mock_ensure_model.side_effect = DownloadError("network unreachable")
+
+        with patch(
+            "desktop.app.os.path.isfile",
+            side_effect=lambda p: p != "tinyllama-1.1b-chat",
+        ):
+            result = self.api.start_model(
+                model_path="tinyllama-1.1b-chat", ngl=10
+            )
+
+        self.assertFalse(result["success"])
+        self.assertIn("network unreachable", result["error"])
+        mock_runner_class.assert_not_called()
+        self.assertEqual(self.api.get_status()["error"], result["error"])
+
+    @patch("desktop.app.LlamaRunner")
+    def test_stop_model_failure_keeps_runner_and_reports_error(
+        self, mock_runner_class
+    ):
+        model_fd, model_path = tempfile.mkstemp(suffix=".gguf")
+        os.close(model_fd)
+        try:
+            mock_runner = MagicMock()
+            mock_runner.is_running = True
+            mock_runner.stop.return_value = False
+            mock_runner.start.return_value = MagicMock(
+                success=True, pid=1, port=8080, startup_time_s=1.0
+            )
+            mock_runner_class.return_value = mock_runner
+
+            self.api.start_model(model_path=model_path, ngl=0)
+            result = self.api.stop_model()
+
+            self.assertFalse(result["success"])
+            self.assertIn("error", result)
+            self.assertIsNotNone(self.api._runner)
+            self.assertEqual(self.api.get_status()["error"], result["error"])
+        finally:
+            os.unlink(model_path)
+
+
 if __name__ == "__main__":
     unittest.main()

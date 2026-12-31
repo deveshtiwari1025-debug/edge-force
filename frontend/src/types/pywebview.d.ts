@@ -13,8 +13,26 @@ interface ChatResult {
 interface ModelStatus {
   running: boolean;
   model: string | null;
+  model_id?: string | null;
   metrics: ChatResult["metrics"] | null;
   crash_detected: boolean;
+  error?: string | null;
+}
+
+interface StartModelResult {
+  success: boolean;
+  pid?: number;
+  port?: number;
+  startup_time_s?: number;
+  model?: string;
+  model_id?: string | null;
+  error?: string;
+}
+
+interface StopModelResult {
+  success: boolean;
+  message?: string;
+  error?: string;
 }
 
 declare interface Window {
@@ -29,8 +47,8 @@ declare interface Window {
         ctx?: number,
         threads?: number,
         port?: number,
-      ) => Promise<any>;
-      stop_model: () => Promise<any>;
+      ) => Promise<StartModelResult>;
+      stop_model: () => Promise<StopModelResult>;
       get_status: () => Promise<ModelStatus>;
     };
   };

@@ -38,7 +38,9 @@ class Api:
     def __init__(self):
         self._runner: Optional[LlamaRunner] = None
         self._current_model: Optional[str] = None
+        self._current_model_id: Optional[str] = None
         self._last_metrics: Optional[dict] = None
+        self._last_error: Optional[str] = None
 
     # ------------------------------------------------------------------ #
     # Hardware detection
@@ -71,29 +73,47 @@ class Api:
     ) -> dict:
         """Start a llama.cpp model server.
 
-        Returns a dict with success/failure and startup info.
+        ``model_path`` may be a local file path, a catalog model id, or a
+        catalog filename. Returns a dict with success/failure and startup info.
         """
+        self._last_error = None
         if self._runner is not None and self._runner.is_running:
-            return {
-                "success": False,
-                "error": "A model is already running. Stop it first.",
-            }
+            err = "A model is already running. Stop it first."
+            self._last_error = err
+            return {"success": False, "error": err}
 
         # Ensure llama.cpp binary exists (download if missing).
         # If download fails (e.g. no network), fall back to the default path;
-        # LlamaRunner.start() will surface a clear "binary not found" error.
+        # LlamaRunner.start() will surface a clear "binary not found" error,
+        # enriched below with the original download error.
+        binary_error = None
         try:
-            bin_path = ensure_llama_binary()
-        except DownloadError:
-            bin_path = "bin/llama-server.exe"
+            bin_path = ensure_llama_binary(
+                bin_dir=os.path.join(PROJECT_ROOT, "bin")
+            )
+        except DownloadError as exc:
+            binary_error = str(exc)
+            bin_path = os.path.join(PROJECT_ROOT, "bin", "llama-server.exe")
 
-        # Ensure model file exists (download from catalog if missing).
+        # Resolve the model: local file, catalog id, or catalog filename.
+        model_id = None
+        entry = self._find_catalog_entry(model_path)
+        if entry is not None:
+            model_id = entry.get("id")
         if not os.path.isfile(model_path):
-            downloaded = self._download_model_from_catalog(model_path)
-            if downloaded:
-                model_path = downloaded
-            else:
-                return {"success": False, "error": f"Model not found: {model_path}"}
+            if entry is None:
+                err = f"Model not found: {model_path}"
+                self._last_error = err
+                return {"success": False, "error": err}
+            try:
+                model_path = ensure_model(
+                    entry["id"],
+                    models_dir=os.path.join(PROJECT_ROOT, "models"),
+                )
+            except DownloadError as exc:
+                err = f"Model download failed for '{entry['id']}': {exc}"
+                self._last_error = err
+                return {"success": False, "error": err}
 
         runner = LlamaRunner(bin_path=bin_path)
         result = runner.start(
@@ -107,30 +127,26 @@ class Api:
         if result.success:
             self._runner = runner
             self._current_model = model_path
+            self._current_model_id = model_id
             self._last_metrics = None
+            self._last_error = None
             return {
                 "success": True,
                 "pid": result.pid,
                 "port": result.port,
                 "startup_time_s": result.startup_time_s,
                 "model": model_path,
+                "model_id": model_id,
             }
         else:
-            return {"success": False, "error": result.error}
+            err = result.error or "Failed to start model."
+            if binary_error and "Binary not found" in err:
+                err = f"{err} (download failed: {binary_error})"
+            self._last_error = err
+            return {"success": False, "error": err}
 
-    def _download_model_from_catalog(self, model_path: str) -> Optional[str]:
-        """Try to download a model from the catalog if its filename matches.
-
-        Looks up ``model_path``'s basename in ``catalog.json``. If a matching
-        entry is found, downloads the model via :func:`ensure_model` and
-        returns the local path. Returns ``None`` if no match or download fails.
-
-        Args:
-            model_path: The model path requested by the frontend.
-
-        Returns:
-            The local path to the downloaded model, or None.
-        """
+    def _find_catalog_entry(self, model_ref: str) -> Optional[dict]:
+        """Find a catalog entry by model id, filename, or path basename."""
         catalog_path = os.path.join(PROJECT_ROOT, "catalog", "catalog.json")
         try:
             with open(catalog_path, "r", encoding="utf-8") as f:
@@ -138,45 +154,70 @@ class Api:
         except (OSError, json.JSONDecodeError):
             return None
 
-        filename = os.path.basename(model_path)
+        ref = os.path.basename(model_ref)
         for m in catalog.get("models", []):
-            if m.get("filename") == filename:
-                try:
-                    return ensure_model(m["id"])
-                except DownloadError:
-                    return None
+            if ref in (m.get("id"), m.get("filename")):
+                return m
         return None
+
+    def _download_model_from_catalog(self, model_path: str) -> Optional[str]:
+        """Try to download a model from the catalog if its filename matches.
+
+        Looks up ``model_path``'s basename (or id) in ``catalog.json``. If a
+        matching entry is found, downloads the model via :func:`ensure_model`
+        and returns the local path. Returns ``None`` if no match is found;
+        download failures raise :class:`DownloadError` with a clear message.
+        """
+        entry = self._find_catalog_entry(model_path)
+        if entry is None:
+            return None
+        return ensure_model(
+            entry["id"],
+            models_dir=os.path.join(PROJECT_ROOT, "models"),
+        )
 
     def stop_model(self) -> dict:
         """Stop the running llama.cpp server.
 
         Returns a dict with success/failure.
         """
+        self._last_error = None
         if self._runner is None or not self._runner.is_running:
             self._runner = None
             self._current_model = None
+            self._current_model_id = None
             self._last_metrics = None
             return {"success": True, "message": "No model was running."}
 
         ok = self._runner.stop()
+        if not ok:
+            err = "Failed to stop the model process."
+            self._last_error = err
+            return {"success": False, "message": "Failed to stop.", "error": err}
+
         self._runner = None
         self._current_model = None
+        self._current_model_id = None
         self._last_metrics = None
-        return {"success": ok, "message": "Model stopped." if ok else "Failed to stop."}
+        return {"success": True, "message": "Model stopped."}
 
     def get_status(self) -> dict:
-        """Return current runner status and last metrics."""
+        """Return current runner status and last metrics/error."""
         if self._runner is None:
             return {
                 "running": False,
                 "model": None,
+                "model_id": None,
                 "metrics": None,
+                "error": self._last_error,
             }
         return {
             "running": self._runner.is_running,
             "model": self._current_model,
+            "model_id": self._current_model_id,
             "metrics": self._last_metrics,
             "crash_detected": self._runner.crash_detected(),
+            "error": self._last_error,
         }
 
     def chat(self, message: str) -> dict:
