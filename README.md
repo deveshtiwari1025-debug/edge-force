@@ -2,7 +2,7 @@
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
 
-**Built for:** ASUS TUF Gaming A15, RTX 2050 (4 GB VRAM), 16 GB RAM, Windows 10
+
 
 ## Status
 
