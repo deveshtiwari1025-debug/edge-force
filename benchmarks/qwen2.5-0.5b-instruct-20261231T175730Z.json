@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-31T17:57:30Z",
+  "model_id": "qwen2.5-0.5b-instruct",
+  "model_name": "Qwen2.5 0.5B Instruct",
+  "model_file": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+  "quantization": "Q4_K_M",
+  "context_size": 2048,
+  "ngl": 0,
+  "threads": 16,
+  "max_tokens": 48,
+  "prompt": "Explain what a KV cache is in one sentence.",
+  "response_text": "A KV cache is a fast, decentralized, and distributed memory cache that stores frequently accessed data in a single location, allowing for quick retrieval and caching of data.",
+  "hardware": {
+    "os": "Microsoft Windows 11 Home Single Language",
+    "cpu": "AMD Ryzen 7 7435HS",
+    "cpu_physical_cores": 8,
+    "cpu_logical_cores": 16,
+    "ram_total_gb": 15.82,
+    "gpu": "NVIDIA GeForce RTX 2050",
+    "vram_total_mb": 4096,
+    "vram_usable_mb": 3686,
+    "unified_memory": false
+  },
+  "llama_server": {
+    "binary": "llama-server.exe",
+    "available_gpu_devices": 0
+  },
+  "measured": {
+    "load_time_s": 1.086,
+    "time_to_first_token_s": 0.126,
+    "generation_time_s": 1.024,
+    "tokens_per_second": 31.3,
+    "total_tokens": 32,
+    "peak_ram_mb": 519.7,
+    "peak_vram_mb": 1061.0,
+    "gpu_vram_baseline_mb": 1048.0,
+    "peak_vram_above_baseline_mb": 13.0
+  },
+  "estimate": {
+    "verdict": "Runs with offload, slower",
+    "mode": "cpu_only",
+    "gpu_layers": 0,
+    "ram_layers": 24,
+    "weights_gb": 0.2738,
+    "kv_cache_gb": 0.0234,
+    "runtime_overhead_gb": 0.5,
+    "total_gb": 0.7972,
+    "vram_used_gb": 0.0,
+    "ram_used_gb": 0.7972,
+    "moe": false,
+    "total_parameters_b": 0.49,
+    "active_parameters_b": 0.49,
+    "estimate": true
+  },
+  "estimate_vs_measured": {
+    "estimated_vram_used_gb": 0.0,
+    "measured_vram_used_gb": 0.0127,
+    "vram_error_gb": 0.0127,
+    "vram_error_pct": null,
+    "estimated_total_gb": 0.7972,
+    "measured_total_gb": 0.5202,
+    "total_error_gb": -0.277,
+    "total_error_pct": -34.7
+  },
+  "notes": "Measured on the live machine that ran the benchmark (never simulated hardware). Load time = llama-server start to HTTP ready; time to first token = request start to first streamed token; peak RAM = llama-server process working set (psapi on Windows, RSS on Linux); peak VRAM = nvidia-smi memory.used sampled every 0.5 s (whole GPU, includes other apps). Estimate comparisons subtract the idle VRAM baseline captured before the run; positive error = measured above estimate. Before starting, `llama-server --list-devices` is checked: a CUDA build whose CUDA runtime DLLs are missing reports '(none)' and the benchmark refuses ngl > 0 instead of silently running on CPU.",
+  "saved_to": "benchmarks/qwen2.5-0.5b-instruct-20261231T175730Z.json"
+}

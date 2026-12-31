@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-31T17:57:57Z",
+  "model_id": "tinyllama-1.1b-chat",
+  "model_name": "TinyLlama 1.1B Chat",
+  "model_file": "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+  "quantization": "Q4_K_M",
+  "context_size": 2048,
+  "ngl": 0,
+  "threads": 16,
+  "max_tokens": 48,
+  "prompt": "Explain what a KV cache is in one sentence.",
+  "response_text": "A KV (Key-Value) cache is a data structure that stores key-value pairs in memory. It is a type of distributed data structure that allows for fast and efficient retrieval of data based on their keys. KV c",
+  "hardware": {
+    "os": "Microsoft Windows 11 Home Single Language",
+    "cpu": "AMD Ryzen 7 7435HS",
+    "cpu_physical_cores": 8,
+    "cpu_logical_cores": 16,
+    "ram_total_gb": 15.82,
+    "gpu": "NVIDIA GeForce RTX 2050",
+    "vram_total_mb": 4096,
+    "vram_usable_mb": 3686,
+    "unified_memory": false
+  },
+  "llama_server": {
+    "binary": "llama-server.exe",
+    "available_gpu_devices": 0
+  },
+  "measured": {
+    "load_time_s": 1.115,
+    "time_to_first_token_s": 0.138,
+    "generation_time_s": 1.044,
+    "tokens_per_second": 46.0,
+    "total_tokens": 48,
+    "peak_ram_mb": 1139.5,
+    "peak_vram_mb": 1057.0,
+    "gpu_vram_baseline_mb": 1056.0,
+    "peak_vram_above_baseline_mb": 1.0
+  },
+  "estimate": {
+    "verdict": "Runs with offload, slower",
+    "mode": "cpu_only",
+    "gpu_layers": 0,
+    "ram_layers": 22,
+    "weights_gb": 0.6147,
+    "kv_cache_gb": 0.043,
+    "runtime_overhead_gb": 0.5,
+    "total_gb": 1.1576,
+    "vram_used_gb": 0.0,
+    "ram_used_gb": 1.1576,
+    "moe": false,
+    "total_parameters_b": 1.1,
+    "active_parameters_b": 1.1,
+    "estimate": true
+  },
+  "estimate_vs_measured": {
+    "estimated_vram_used_gb": 0.0,
+    "measured_vram_used_gb": 0.001,
+    "vram_error_gb": 0.001,
+    "vram_error_pct": null,
+    "estimated_total_gb": 1.1576,
+    "measured_total_gb": 1.1138,
+    "total_error_gb": -0.0438,
+    "total_error_pct": -3.8
+  },
+  "notes": "Measured on the live machine that ran the benchmark (never simulated hardware). Load time = llama-server start to HTTP ready; time to first token = request start to first streamed token; peak RAM = llama-server process working set (psapi on Windows, RSS on Linux); peak VRAM = nvidia-smi memory.used sampled every 0.5 s (whole GPU, includes other apps). Estimate comparisons subtract the idle VRAM baseline captured before the run; positive error = measured above estimate. Before starting, `llama-server --list-devices` is checked: a CUDA build whose CUDA runtime DLLs are missing reports '(none)' and the benchmark refuses ngl > 0 instead of silently running on CPU.",
+  "saved_to": "benchmarks/tinyllama-1.1b-chat-20261231T175757Z.json"
+}
