@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
 [![Milestones M0–M7 complete](https://img.shields.io/badge/Milestones-M0%20%E2%80%93%20M7-green.svg)](REPORT.md)
-[![63 tests passing](https://img.shields.io/badge/Tests-63%20passing-brightgreen.svg)](tests/)
+[![186 tests passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](tests/)
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
 
@@ -23,7 +23,7 @@ EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only
   Pure stdlib — no third-party packages, no C compiler, and nothing is tuned to any particular laptop. (M1)
 - **Cross-platform detection, tested with fixtures** — the Linux and macOS detectors are exercised against recorded sample outputs of the real commands in `tests/fixtures/`. They are **NOT TESTED ON REAL HARDWARE** (the maintainer's machine is Windows only). See `docs/running-on-any-laptop.md`.
 - **Simulated hardware profiles** — JSON profiles in `profiles/` plus a `--profile <name>` flag let anyone test or demo without owning the hardware. See "Test on simulated hardware" below. (A2/A3)
-- **Fit estimator** — predicts full GPU offload / partial offload / CPU only / will not run for every catalog model, labeled as an estimate (M3).
+- **Fit estimator (v2)** — computes weights + KV cache + runtime overhead, verdicts as **Runs well / Runs with offload, slower / Won't fit**, handles MoE (total vs active parameters), partial GPU offload (layers on GPU vs RAM), Apple unified memory, and suggests a lighter quantization or smaller context when a model won't fit. Every verdict is labeled as an estimate. See [docs/estimator.md](docs/estimator.md).
 - **llama.cpp runner** — isolated subprocess with crash detection, SIGTERM→SIGKILL shutdown, live log streaming, HTTP readiness polling (M2/M5).
 - **Chat + performance dashboard** — streaming chat UI with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded. (M5)
 - **Desktop shell** — pywebview + React/TypeScript (Vite) with Hardware, Catalog, and Chat pages (M4).
@@ -51,7 +51,7 @@ EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only
 | Page | What you'll see |
 |------|-----------------|
 | Hardware | Detected OS, CPU, RAM, GPU, VRAM |
-| Catalog | 5 curated models with fit estimates (full GPU offload / partial / CPU only / will not run) |
+| Catalog | 5 curated models with fit estimates (Runs well / Runs with offload, slower / Won't fit) |
 | Chat | Streaming chat with real performance dashboard (tokens/sec, load time, peak RAM/VRAM) |
 
 ## Install & Run
@@ -147,15 +147,27 @@ Tests run against all six profiles (parametrized), so they pass on any machine �
 
 ## Example machines
 
-EdgeForge adapts to whatever machine it runs on. Here are three different machines and what the fit estimator (an estimate, labeled `"estimate": true`) predicts for the catalog:
+EdgeForge adapts to whatever machine it runs on. Here are three different machines and what the fit estimator v2 (an estimate, labeled `"estimate": true`) predicts for two catalog models:
 
-| Machine | RAM | GPU/VRAM | TinyLlama 1.1B (0.63 GB) | Phi-3 Mini 3.8B (2.2 GB) |
-|---------|-----|----------|--------------------------|--------------------------|
-| Entry-level laptop | 16 GB | 4 GB VRAM | full GPU offload | full GPU offload |
-| Apple Silicon Mac | 16 GB | unified memory | CPU only | CPU only |
-| Workstation | 64 GB | 48 GB VRAM | full GPU offload | full GPU offload |
+| Machine | RAM | GPU/VRAM | TinyLlama 1.1B (Q4_K_M, 2048 ctx) | Phi-3 Mini 3.8B (Q4_K_M, 4096 ctx) |
+|---------|-----|----------|-----------------------------------|-----------------------------------|
+| Entry-level laptop | 16 GB | 4 GB VRAM | Runs well (full GPU offload) | Runs with offload, slower (31 GPU / 1 RAM) |
+| Apple Silicon Mac | 16 GB | unified memory | Runs well (shared unified memory) | Runs well (shared unified memory) |
+| Workstation | 64 GB | 48 GB VRAM | Runs well (full GPU offload) | Runs well (full GPU offload) |
 
-Verdicts come from `profiles/` via `--profile`, not from the maintainer's laptop. Every verdict carries `"estimate": true` until backed by real measurement (M5).
+Verdicts come from `profiles/` via `--profile`, not from the maintainer's laptop. Every verdict carries `"estimate": true` until backed by real measurement. See [docs/estimator.md](docs/estimator.md) for the formulas and a hand-worked example.
+
+## Fit estimator (v2)
+
+```bash
+# Estimate every catalog model on a simulated 4 GB laptop
+.venv\Scripts\python.exe -m catalog.fit_estimator --profile laptop-16gb-4gb-vram
+
+# Estimate one model as JSON
+.venv\Scripts\python.exe -m catalog.fit_estimator --profile laptop-16gb-4gb-vram --model phi-3-mini-4k-instruct --json
+```
+
+Verdicts: **Runs well** (weights + KV cache fit in VRAM), **Runs with offload, slower** (partial GPU offload or CPU only), **Won't fit** (with a suggested lighter quantization or smaller context). Memory = weights + KV cache + a 0.5 GB runtime overhead; every formula is explained in [docs/estimator.md](docs/estimator.md).
 
 ## Hardware detection
 
@@ -187,7 +199,7 @@ On a machine without an NVIDIA GPU, `gpu` falls back to the OS video-controller 
 python cli/hardware_detect.py
 
 # Run tests (all milestones)
-.venv\Scripts\python.exe -m pytest tests/ -v   # 63 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 186 tests
 ```
 
 ## Auto-download (M7)
@@ -267,13 +279,13 @@ EdgeForge is a learning/demonstration project — contributions are welcome.
 1. **Create a branch per milestone or fix**, e.g. `m7/auto-download` or `fix/readme-typo`.
 2. **Keep hardware out of the code and docs** — no specific GPU models, CPU names, or RAM sizes as "this machine's" specs. Use generic values in tests and illustrative examples.
 3. **Label estimates as estimates** — any fit or performance claim must carry `"estimate": true` unless backed by real measurement.
-4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`63 tests`).
+4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`186 tests`).
 5. **No secrets, no weights** — never commit keys, tokens, or model binaries.
 
 To run the test suite:
 
 ```bash
-.venv\Scripts\python.exe -m pytest tests/ -v   # 63 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 186 tests
 ```
 
 ## License

@@ -35,10 +35,13 @@ release via its `url` parameter.
 - **Mid-range laptop GPUs** (6–8 GB VRAM): most catalog models (up to ~3B–7B
   quantized) fit comfortably with partial GPU offload.
 - **No GPU / CPU only**: llama.cpp still runs on CPU. The fit estimator reports
-  "Will run (CPU only, likely slow)".
+  "Runs with offload, slower" with `mode: cpu_only` (0 layers on GPU, all
+  layers in RAM).
 - **Apple Silicon**: unified memory is shared between CPU and GPU; there is no
   separate dedicated VRAM. Detection reports the GPU with `unified_memory: true`
-  and `vram_total_mb: null`.
+  and `vram_total_mb: null`. The estimator treats usable RAM (90% of total) as
+  one shared pool; if weights + KV cache + overhead fit, the verdict is
+  "Runs well" with all layers on the GPU from shared memory.
 
 You do not need to install the CUDA Toolkit to run EdgeForge — the llama.cpp
 binary bundles what it needs. You only need an NVIDIA driver that supports the
@@ -47,19 +50,23 @@ CUDA version the build requires.
 ## VRAM budget — what fits where
 
 llama.cpp offloads model layers to GPU VRAM with the `-ngl` flag. EdgeForge's
-fit estimator (M3) predicts this for you, but here is the rule of thumb for
-Q4_K_M (4-bit) quantized models:
+fit estimator v2 (`catalog/fit_estimator.py`) predicts this for you. Memory is
+`weights + KV cache + 0.5 GB runtime overhead`; every formula and a hand-worked
+example are in [docs/estimator.md](estimator.md). Results for the catalog on
+simulated 4 GB and 8 GB VRAM machines (Q4_K_M, model context size, `"estimate":
+true`):
 
-| Model size | VRAM needed (approx.) | Runs on ~4 GB VRAM? | Runs on ~8 GB VRAM? |
-|------------|-----------------------|---------------------|---------------------|
-| 0.5B (~0.4 GB) | ~0.5 GB | Yes, full offload | Yes, full offload |
-| 1.1B (~0.6 GB) | ~0.7 GB | Yes, full offload | Yes, full offload |
-| 2B (~1.3 GB) | ~1.4 GB | Yes, full offload | Yes, full offload |
-| 3.8B (~2.2 GB) | ~2.3 GB | Yes, full offload | Yes, full offload |
-| 7B (~4–5 GB) | ~5 GB | Partial offload (slower) | Yes, full offload |
+| Model | Weights + KV cache | Total incl. 0.5 GB overhead | ~4 GB VRAM (3.60 GB usable) | ~8 GB VRAM (7.20 GB usable) |
+|-------|--------------------|-----------------------------|-----------------------------|-----------------------------|
+| Qwen2.5 0.5B (131072 ctx) | 1.77 GB | 2.27 GB | Runs well (24 GPU / 0 RAM) | Runs well (24 GPU / 0 RAM) |
+| TinyLlama 1.1B (2048 ctx) | 0.66 GB | 1.16 GB | Runs well (22 GPU / 0 RAM) | Runs well (22 GPU / 0 RAM) |
+| Gemma 2 2B (8192 ctx) | 2.27 GB | 2.77 GB | Runs well (26 GPU / 0 RAM) | Runs well (26 GPU / 0 RAM) |
+| Phi-3 Mini 3.8B (4096 ctx) | 3.63 GB | 4.13 GB | Runs with offload, slower (31 GPU / 1 RAM) | Runs well (32 GPU / 0 RAM) |
+| Llama-3.2 1B (131072 ctx) | 4.69 GB | 5.19 GB | Runs with offload, slower (12 GPU / 4 RAM) | Runs well (16 GPU / 0 RAM) |
 
 These are estimates — EdgeForge labels every verdict `"estimate": true` and the
-M5 dashboard measures real tokens/sec, RAM, and VRAM during actual inference.
+M5 dashboard measures real tokens/sec, RAM, and VRAM during actual inference
+(benchmark-driven estimate-vs-measured tables are part B3, not yet in the repo).
 
 ## Test on simulated hardware (`--profile`)
 
