@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
 [![Milestones M0–M7 complete](https://img.shields.io/badge/Milestones-M0%20%E2%80%93%20M7-green.svg)](REPORT.md)
-[![219 tests passing](https://img.shields.io/badge/Tests-219%20passing-brightgreen.svg)](tests/)
+[![253 tests passing](https://img.shields.io/badge/Tests-253%20passing-brightgreen.svg)](tests/)
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
 
@@ -25,6 +25,7 @@ EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only
 - **Simulated hardware profiles** — JSON profiles in `profiles/` plus a `--profile <name>` flag let anyone test or demo without owning the hardware. See "Test on simulated hardware" below. (A2/A3)
 - **Fit estimator (v2)** — computes weights + KV cache + runtime overhead, verdicts as **Runs well / Runs with offload, slower / Won't fit**, handles MoE (total vs active parameters), partial GPU offload (layers on GPU vs RAM), Apple unified memory, and suggests a lighter quantization or smaller context when a model won't fit. Every verdict is labeled as an estimate. See [docs/estimator.md](docs/estimator.md).
 - **Model recommender** — `edgeforge recommend [--profile NAME]` picks the best catalog model and quantization that fits the machine (detected or simulated) and prints why, plus the rejected alternatives. See "Recommend a model" below.
+- **Benchmarks (measured)** — `edgeforge bench <model>` measures load time, time to first token, tokens/sec, peak RAM and peak VRAM on the live machine, saves JSON records in `benchmarks/`, and the README benchmark tables are generated from those records only (including an estimate-vs-measured table for B1). See "Benchmarks" below.
 - **llama.cpp runner** — isolated subprocess with crash detection, SIGTERM→SIGKILL shutdown, live log streaming, HTTP readiness polling (M2/M5).
 - **Chat + performance dashboard** — streaming chat UI with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded. (M5)
 - **Desktop shell** — pywebview + React/TypeScript (Vite) with Hardware, Catalog, and Chat pages (M4).
@@ -214,6 +215,47 @@ Recommended: Gemma 2 2B Instruct (gemma-2-2b-it) - Q4_K_M, 8192 tokens
 
 Tested against all six simulated profiles in `tests/test_recommend.py`: Gemma 2B wins on the 4 GB laptop, Phi-3 Mini on the 8 GB laptop / desktop / Apple unified / workstation, and Phi-3 Mini runs CPU-only on `cpu-only-8gb`.
 
+## Benchmarks (measured)
+
+`edgeforge bench <model>` runs a real inference on the **live machine** (never a simulated profile), measures load time, time to first token, tokens per second, peak RAM and peak VRAM, compares the result with the B1 estimate, and saves a JSON record in `benchmarks/`. If the llama.cpp server binary or the model file is missing it prints a clear message and exits non-zero — it never downloads and never fakes numbers.
+
+```bash
+# Real benchmark of a catalog model (expects the model in models/ and llama-server in bin/)
+./edgeforge bench tinyllama-1.1b-chat --ctx 2048
+
+# Override GPU layers / tokens / prompt / output directory
+./edgeforge bench qwen2.5-0.5b-instruct --ctx 2048 --ngl 24 --tokens 48
+
+# Local GGUF files work too (no estimate is shown for non-catalog files)
+./edgeforge bench path/to/model.gguf
+```
+
+Options: `--ctx` (default 2048), `--ngl` (default: estimator's `gpu_layers` for the live machine), `--tokens` (default 48), `--prompt`, `--threads`, `--llama-bin`, `--out-dir`, `--json`.
+
+The benchmark checks `llama-server --list-devices` before starting: if the binary reports no GPU device (for example a CUDA build whose CUDA runtime DLLs are missing from `bin/`), `--ngl > 0` is refused with a clear error instead of silently recording a CPU run as GPU-offloaded; pass `--ngl 0` to benchmark CPU only.
+
+<!-- BENCHMARKS_START -->
+Generated from 2 benchmark file(s) in `benchmarks/` by `benchmarks/generate_tables.py`. Do not edit these tables by hand.
+
+### Measured performance
+
+| Model | Quant | Context | GPU layers | Threads | Load time (s) | Time to first token (s) | Tokens/sec | Tokens | Peak RAM (MB) | Peak VRAM (MB) | Run (UTC) | Record |
+|-------|-------|---------|------------|---------|---------------|-------------------------|------------|--------|---------------|----------------|-----------|--------|
+| qwen2.5-0.5b-instruct | Q4_K_M | 2048 | 0 | 16 | 1.086 | 0.126 | 31.3 | 32 | 519.7 | 1061.0 | 2026-12-31T17:57:30Z | `qwen2.5-0.5b-instruct-20261231T175730Z.json` |
+| tinyllama-1.1b-chat | Q4_K_M | 2048 | 0 | 16 | 1.115 | 0.138 | 46.0 | 48 | 1139.5 | 1057.0 | 2026-12-31T17:57:57Z | `tinyllama-1.1b-chat-20261231T175757Z.json` |
+
+### Estimate vs measured (B1 accuracy)
+
+| Model | Quant | Estimate verdict | Est. VRAM used (GB) | Measured VRAM above baseline (GB) | VRAM error (GB) | VRAM error (%) | Est. total memory (GB) | Measured peak RAM + VRAM (GB) | Total error (GB) | Total error (%) |
+|-------|-------|------------------|---------------------|-----------------------------------|-----------------|----------------|------------------------|-------------------------------|------------------|-----------------|
+| qwen2.5-0.5b-instruct | Q4_K_M | Runs with offload, slower | 0.00 | 0.01 | 0.01 | n/a | 0.80 | 0.52 | -0.28 | -34.7 |
+| tinyllama-1.1b-chat | Q4_K_M | Runs with offload, slower | 0.00 | 0.00 | 0.00 | n/a | 1.16 | 1.11 | -0.04 | -3.8 |
+
+Notes: measurements come from real runs on the live machine recorded in each JSON file (never simulated). Load time = llama-server start to HTTP ready; time to first token = request to first streamed token; peak RAM = llama-server process working set; peak VRAM = `nvidia-smi memory.used` sampled every 0.5 s (whole GPU, includes other apps). A GPU layers value of 0 means the run executed on CPU only (for example --ngl 0, or no GPU backend was available). Estimate comparisons subtract the idle VRAM baseline captured before each run. Positive error = measured above estimate.
+<!-- BENCHMARKS_END -->
+
+Regenerate the tables after adding runs: `python benchmarks/generate_tables.py` (add `--check` to verify they are in sync with `benchmarks/*.json`).
+
 ## Hardware detection
 
 Detection reads only the machine it runs on. There are **no default hardware values** anywhere — if a value cannot be determined it is reported as `"unknown"` with `"uncertain": true`, and the app keeps running.
@@ -244,7 +286,7 @@ On a machine without an NVIDIA GPU, `gpu` falls back to the OS video-controller 
 python cli/hardware_detect.py
 
 # Run tests (all milestones)
-.venv\Scripts\python.exe -m pytest tests/ -v   # 219 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 253 tests
 ```
 
 ## Auto-download (M7)
@@ -324,13 +366,13 @@ EdgeForge is a learning/demonstration project — contributions are welcome.
 1. **Create a branch per milestone or fix**, e.g. `m7/auto-download` or `fix/readme-typo`.
 2. **Keep hardware out of the code and docs** — no specific GPU models, CPU names, or RAM sizes as "this machine's" specs. Use generic values in tests and illustrative examples.
 3. **Label estimates as estimates** — any fit or performance claim must carry `"estimate": true` unless backed by real measurement.
-4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`219 tests`).
+4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`253 tests`).
 5. **No secrets, no weights** — never commit keys, tokens, or model binaries.
 
 To run the test suite:
 
 ```bash
-.venv\Scripts\python.exe -m pytest tests/ -v   # 219 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 253 tests
 ```
 
 ## License

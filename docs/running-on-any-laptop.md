@@ -66,7 +66,8 @@ true`):
 
 These are estimates — EdgeForge labels every verdict `"estimate": true` and the
 M5 dashboard measures real tokens/sec, RAM, and VRAM during actual inference
-(benchmark-driven estimate-vs-measured tables are part B3, not yet in the repo).
+(measured runs and the generated estimate-vs-measured table are in the README's
+Benchmarks section, generated from `benchmarks/*.json`).
 
 ## Test on simulated hardware (`--profile`)
 

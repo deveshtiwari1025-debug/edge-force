@@ -470,9 +470,10 @@ or invalid.
 ## 11. Limitations and honesty notes
 
 - **Everything here is an estimate.** The constants are documented, not
-  measured on your machine. B3 (`edgeforge bench`) will record real
-  load time, first-token time, tokens/sec, peak RAM and peak VRAM, and the
-  README will compare estimate vs measured.
+  measured on your machine. `edgeforge bench <model>` records real load
+  time, first-token time, tokens/sec, peak RAM and peak VRAM in
+  `benchmarks/`; the README's generated estimate-vs-measured table compares
+  them (see the "Benchmarks" section there).
 - **Even layer split.** We assume weights and KV cache are spread evenly
   across layers. Real models are close, but embeddings/output layers are
   not identical to transformer layers.
