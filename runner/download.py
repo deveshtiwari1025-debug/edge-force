@@ -28,9 +28,8 @@ import urllib.request
 import zipfile
 from typing import Callable, Optional
 
-# Default llama.cpp release. Override via function args if a different
-# version / platform is needed.
-DEFAULT_LLAMA_VERSION = "b13709"
+# GitHub API for llama.cpp releases (repository lives under ggml-org).
+LLAMA_RELEASES_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases"
 
 # Chunk size for streaming downloads (64 KiB).
 _CHUNK_SIZE = 65_536
@@ -159,8 +158,145 @@ def download_file(
     return dest
 
 
+def _http_get_json(url: str, timeout: float = _READ_TIMEOUT):
+    """Fetch ``url`` and decode a JSON response, raising DownloadError."""
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "EdgeForge/1.0",
+    }
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        hint = (
+            " (rate limited; set GITHUB_TOKEN to raise the limit)"
+            if exc.code in (403, 429)
+            else ""
+        )
+        raise DownloadError(
+            f"Failed to query {url}: HTTP {exc.code}{hint}"
+        ) from exc
+    except (urllib.error.URLError, OSError) as exc:
+        raise DownloadError(f"Failed to query {url}: {exc}") from exc
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise DownloadError(
+            f"Invalid JSON response from {url}: {exc}"
+        ) from exc
+
+
+def _is_windows_cuda_x64_asset(name: str) -> bool:
+    """Return True for llama.cpp Windows CUDA x64 zip assets.
+
+    Matches names like ``llama-b13866-bin-win-cuda-12.4-x64.zip`` while
+    excluding CUDA runtime-only zips (``cudart-...``), ARM64, CPU and other
+    backends.
+    """
+    lower = name.lower()
+    return (
+        lower.startswith("llama-")
+        and "-win-cuda-" in lower
+        and lower.endswith("-x64.zip")
+    )
+
+
+def _pick_windows_cuda_asset(assets):
+    """Pick a Windows CUDA x64 zip asset from a release's asset list.
+
+    Prefers CUDA 12.4 for broadest laptop GPU driver compatibility, otherwise
+    returns the first CUDA x64 asset. Returns None if none match.
+    """
+    candidates = [
+        a for a in assets if _is_windows_cuda_x64_asset(a.get("name", ""))
+    ]
+    if not candidates:
+        return None
+    for asset in candidates:
+        if "-win-cuda-12.4-x64.zip" in asset["name"].lower():
+            return asset
+    return candidates[0]
+
+
+def find_latest_llama_release(
+    api_url: str = LLAMA_RELEASES_API,
+    per_page: int = 30,
+):
+    """Find the newest llama.cpp release with a Windows CUDA x64 zip asset.
+
+    Queries the GitHub releases API (newest first) and returns
+    ``(tag, asset_name, download_url)``.
+
+    Raises:
+        DownloadError: If the API request fails or none of the checked
+            releases has a matching Windows CUDA x64 zip asset.
+    """
+    url = f"{api_url}?per_page={per_page}"
+    releases = _http_get_json(url)
+    if not isinstance(releases, list):
+        raise DownloadError(
+            f"Unexpected response from {url}: expected a list of releases"
+        )
+
+    checked = 0
+    for release in releases:
+        if release.get("draft"):
+            continue
+        checked += 1
+        asset = _pick_windows_cuda_asset(release.get("assets") or [])
+        if asset is not None:
+            tag = release.get("tag_name")
+            download_url = asset.get("browser_download_url")
+            if not tag or not download_url:
+                raise DownloadError(
+                    f"Malformed release/asset entry in {url} for "
+                    f"{asset.get('name')!r}"
+                )
+            return tag, asset["name"], download_url
+
+    raise DownloadError(
+        "No Windows CUDA x64 zip asset found in the latest llama.cpp releases "
+        f"({url}, checked {checked} releases). "
+        "Pass url=... explicitly to use a custom build."
+    )
+
+
+def _find_llama_release_by_tag(
+    version: str, api_url: str = LLAMA_RELEASES_API
+):
+    """Return ``(tag, asset_name, download_url)`` for a specific release tag."""
+    url = f"{api_url}/tags/{version}"
+    release = _http_get_json(url)
+    assets = release.get("assets") or []
+    asset = _pick_windows_cuda_asset(assets)
+    if asset is None:
+        windows_assets = [
+            a.get("name", "")
+            for a in assets
+            if "win" in a.get("name", "").lower()
+        ]
+        detail = (
+            f" (Windows assets available: {', '.join(windows_assets)})"
+            if windows_assets
+            else ""
+        )
+        raise DownloadError(
+            f"llama.cpp release '{version}' has no Windows CUDA x64 zip "
+            f"asset{detail}"
+        )
+    return (
+        release.get("tag_name") or version,
+        asset["name"],
+        asset["browser_download_url"],
+    )
+
+
 def download_llama_binary(
-    version: str = DEFAULT_LLAMA_VERSION,
+    version: Optional[str] = None,
     url: Optional[str] = None,
     dest_dir: str = "bin",
     filename: str = "llama-server.exe",
@@ -173,9 +309,10 @@ def download_llama_binary(
     into ``dest_dir``, and removes the zip.
 
     Args:
-        version: llama.cpp release tag (default: b13709).
-        url: Override the download URL. If None, a default CUDA Windows URL
-            is constructed from ``version``.
+        version: Optional llama.cpp release tag (e.g. "b13866"). If None and
+            ``url`` is None, the latest GitHub release containing a Windows
+            CUDA x64 zip asset is resolved dynamically.
+        url: Override the download URL (skips release lookup).
         dest_dir: Directory to place the extracted binary in.
         filename: Name of the output binary (default: llama-server.exe).
         expected_sha256: Optional SHA-256 of the binary (not the zip).
@@ -183,14 +320,23 @@ def download_llama_binary(
 
     Returns:
         The path to the extracted binary.
+
+    Raises:
+        DownloadError: If no matching Windows CUDA x64 release asset exists,
+            the download fails, or the hash check fails.
     """
     os.makedirs(dest_dir, exist_ok=True)
-    zip_url = url or (
-        f"https://github.com/ggerganov/llama.cpp/releases/download/"
-        f"{version}/llama-{version}-win-cuda12.4-x64.zip"
-    )
+    if url:
+        zip_url = url
+        zip_tag = version or "custom"
+    elif version:
+        tag, _asset_name, zip_url = _find_llama_release_by_tag(version)
+        zip_tag = tag
+    else:
+        tag, _asset_name, zip_url = find_latest_llama_release()
+        zip_tag = tag
 
-    zip_path = os.path.join(dest_dir, f"llama-{version}.zip")
+    zip_path = os.path.join(dest_dir, f"llama-{zip_tag}.zip")
 
     def _zip_progress(downloaded: int, total: int) -> None:
         if progress:
@@ -247,7 +393,10 @@ def download_model(
         model_id: The model id from catalog.json (e.g. "tinyllama-1.1b-chat").
         catalog_path: Path to catalog.json. Defaults to the bundled catalog.
         dest_dir: Directory to save the model in.
-        expected_sha256: Optional SHA-256 of the model file.
+        expected_sha256: Optional SHA-256 of the model file. If None, the
+            catalog entry's ``sha256`` is used. A catalog entry without a
+            ``sha256`` must explicitly set ``"sha256_status": "UNVERIFIED"``
+            to skip hash verification; otherwise DownloadError is raised.
         progress: Optional progress callback.
 
     Returns:
@@ -276,28 +425,37 @@ def download_model(
     filename = model["filename"]
     url = _hf_resolve_url(repo_url, filename)
 
+    sha256 = expected_sha256 or model.get("sha256")
+    if sha256 is None:
+        if model.get("sha256_status") != "UNVERIFIED":
+            raise DownloadError(
+                f"Model '{model_id}' has no SHA-256 in {catalog_path}. "
+                "Add a verified 'sha256' hash, or explicitly set "
+                "\"sha256_status\": \"UNVERIFIED\" to skip hash verification."
+            )
     os.makedirs(dest_dir, exist_ok=True)
     out_path = os.path.join(dest_dir, filename)
 
-    download_file(url, out_path, expected_sha256=expected_sha256, progress=progress)
+    download_file(url, out_path, expected_sha256=sha256, progress=progress)
     return out_path
 
 
 def ensure_llama_binary(
     bin_dir: str = "bin",
     filename: str = "llama-server.exe",
-    version: str = DEFAULT_LLAMA_VERSION,
+    version: Optional[str] = None,
     progress: Optional[Callable[[int, int], None]] = None,
 ) -> str:
     """Return the path to a usable llama-server binary, downloading if needed.
 
     If the binary already exists at ``bin_dir/filename`` it is returned as-is.
-    Otherwise it is downloaded from the default llama.cpp release.
+    Otherwise it is downloaded from the latest llama.cpp GitHub release with a
+    Windows CUDA x64 zip asset (or from ``version`` if specified).
 
     Args:
         bin_dir: Directory containing (or to receive) the binary.
         filename: Name of the binary file.
-        version: llama.cpp release tag.
+        version: Optional llama.cpp release tag; None resolves the latest.
         progress: Optional progress callback.
 
     Returns:

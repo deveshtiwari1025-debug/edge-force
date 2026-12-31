@@ -18,6 +18,14 @@ from desktop.app import Api  # noqa: E402
 class TestApi(unittest.TestCase):
     def setUp(self):
         self.api = Api()
+        # Never hit the network (GitHub release lookup / zip download) from
+        # unit tests that start a runner with no local llama-server binary.
+        bin_patcher = patch(
+            "desktop.app.ensure_llama_binary",
+            return_value="bin/llama-server.exe",
+        )
+        bin_patcher.start()
+        self.addCleanup(bin_patcher.stop)
 
     def test_detect_hardware_returns_dict(self):
         result = self.api.detect_hardware()

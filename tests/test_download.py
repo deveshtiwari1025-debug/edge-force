@@ -24,6 +24,7 @@ from runner.download import (
     download_model,
     ensure_llama_binary,
     ensure_model,
+    find_latest_llama_release,
 )
 
 
@@ -226,6 +227,7 @@ class TestDownloadModel(unittest.TestCase):
                     "name": "Test Model",
                     "repo": "https://huggingface.co/test/test-model",
                     "filename": "test-model.gguf",
+                    "sha256": hashlib.sha256(content).hexdigest(),
                     "size_gb": 0.5,
                     "quantizations": ["Q4_K_M"],
                     "context_size": 2048,
@@ -274,6 +276,7 @@ class TestDownloadLlamaBinary(unittest.TestCase):
             dest_dir = tempfile.mkdtemp()
             try:
                 result = download_llama_binary(
+                    url="https://example.com/llama-test.zip",
                     dest_dir=dest_dir,
                     filename="llama-server.exe",
                 )
@@ -287,6 +290,189 @@ class TestDownloadLlamaBinary(unittest.TestCase):
                         os.unlink(zip_path)
                     except OSError:
                         pass
+            finally:
+                shutil.rmtree(dest_dir, ignore_errors=True)
+        finally:
+            if os.path.isfile(zip_path):
+                os.unlink(zip_path)
+
+
+def _model_entry(**overrides):
+    entry = {
+        "id": "test-model",
+        "name": "Test Model",
+        "repo": "https://huggingface.co/test/test-model",
+        "filename": "test-model.gguf",
+        "size_gb": 0.5,
+        "quantizations": ["Q4_K_M"],
+        "context_size": 2048,
+        "parameters_b": 0.5,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def _write_catalog(entry):
+    fd, path = tempfile.mkstemp(suffix=".json")
+    os.write(fd, json.dumps({"models": [entry]}).encode())
+    os.close(fd)
+    return path
+
+
+@patch("runner.download.urllib.request.urlopen")
+class TestDownloadModelHashPolicy(unittest.TestCase):
+    def test_missing_sha256_is_rejected(self, mock_urlopen):
+        catalog_path = _write_catalog(_model_entry())
+        dest_dir = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(DownloadError) as ctx:
+                download_model(
+                    "test-model", catalog_path=catalog_path, dest_dir=dest_dir
+                )
+            self.assertIn("no SHA-256", str(ctx.exception))
+            mock_urlopen.assert_not_called()
+        finally:
+            os.unlink(catalog_path)
+            shutil.rmtree(dest_dir, ignore_errors=True)
+
+    def test_explicit_unverified_status_allows_skip(self, mock_urlopen):
+        content = b"gguf model data"
+        mock_urlopen.return_value = FakeResponse(content)
+        catalog_path = _write_catalog(_model_entry(sha256_status="UNVERIFIED"))
+        dest_dir = tempfile.mkdtemp()
+        try:
+            result = download_model(
+                "test-model", catalog_path=catalog_path, dest_dir=dest_dir
+            )
+            with open(result, "rb") as f:
+                self.assertEqual(f.read(), content)
+        finally:
+            os.unlink(catalog_path)
+            shutil.rmtree(dest_dir, ignore_errors=True)
+
+    def test_catalog_sha256_mismatch_deletes_file(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse(b"tampered data")
+        catalog_path = _write_catalog(_model_entry(sha256="aa" * 32))
+        dest_dir = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(DownloadError):
+                download_model(
+                    "test-model", catalog_path=catalog_path, dest_dir=dest_dir
+                )
+            self.assertFalse(
+                os.path.isfile(os.path.join(dest_dir, "test-model.gguf"))
+            )
+        finally:
+            os.unlink(catalog_path)
+            shutil.rmtree(dest_dir, ignore_errors=True)
+
+
+def _release(tag, assets, draft=False):
+    return {
+        "tag_name": tag,
+        "draft": draft,
+        "assets": [
+            {
+                "name": name,
+                "browser_download_url": f"https://example.com/{name}",
+            }
+            for name in assets
+        ],
+    }
+
+
+@patch("runner.download._http_get_json")
+class TestLlamaReleaseResolution(unittest.TestCase):
+    def test_find_latest_skips_releases_without_windows_cuda_asset(
+        self, mock_get_json
+    ):
+        mock_get_json.return_value = [
+            _release("v1.3.0", ["nightly-tag.txt"]),
+            _release(
+                "b13866",
+                [
+                    "cudart-llama-bin-win-cuda-12.4-x64.zip",
+                    "llama-b13866-bin-win-cuda-13.5-arm64.zip",
+                    "llama-b13866-bin-win-cuda-13.5-x64.zip",
+                    "llama-b13866-bin-win-cuda-12.4-x64.zip",
+                ],
+            ),
+        ]
+        tag, asset_name, url = find_latest_llama_release()
+        self.assertEqual(tag, "b13866")
+        self.assertEqual(asset_name, "llama-b13866-bin-win-cuda-12.4-x64.zip")
+        self.assertEqual(
+            url, "https://example.com/llama-b13866-bin-win-cuda-12.4-x64.zip"
+        )
+        self.assertIn(
+            "api.github.com/repos/ggml-org/llama.cpp/releases",
+            mock_get_json.call_args[0][0],
+        )
+
+    def test_find_latest_error_when_no_matching_asset(self, mock_get_json):
+        mock_get_json.return_value = [_release("v1.3.0", ["nightly-tag.txt"])]
+        with self.assertRaises(DownloadError) as ctx:
+            find_latest_llama_release()
+        self.assertIn("No Windows CUDA x64 zip asset", str(ctx.exception))
+
+    def test_find_latest_ignores_draft_releases(self, mock_get_json):
+        mock_get_json.return_value = [
+            _release(
+                "b1",
+                ["llama-b1-bin-win-cuda-12.4-x64.zip"],
+                draft=True,
+            ),
+            _release("b2", ["llama-b2-bin-win-cuda-12.4-x64.zip"]),
+        ]
+        tag, _, _ = find_latest_llama_release()
+        self.assertEqual(tag, "b2")
+
+    def test_specific_version_without_matching_asset_errors(self, mock_get_json):
+        mock_get_json.return_value = _release(
+            "b1", ["llama-b1-bin-win-cpu-x64.zip"]
+        )
+        dest_dir = tempfile.mkdtemp()
+        try:
+            with self.assertRaises(DownloadError) as ctx:
+                download_llama_binary(version="b1", dest_dir=dest_dir)
+            self.assertIn(
+                "no Windows CUDA x64 zip asset", str(ctx.exception)
+            )
+        finally:
+            shutil.rmtree(dest_dir, ignore_errors=True)
+
+    @patch("runner.download.urllib.request.urlopen")
+    def test_download_llama_binary_uses_resolved_asset_url(
+        self, mock_urlopen, mock_get_json
+    ):
+        zip_fd, zip_path = tempfile.mkstemp(suffix=".zip")
+        os.close(zip_fd)
+        try:
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("llama-server.exe", b"fake server binary")
+            with open(zip_path, "rb") as f:
+                mock_urlopen.return_value = FakeResponse(f.read())
+            mock_get_json.return_value = [
+                _release(
+                    "b13866",
+                    [
+                        "cudart-llama-bin-win-cuda-12.4-x64.zip",
+                        "llama-b13866-bin-win-cuda-12.4-x64.zip",
+                    ],
+                )
+            ]
+            dest_dir = tempfile.mkdtemp()
+            try:
+                result = download_llama_binary(dest_dir=dest_dir)
+                self.assertTrue(os.path.isfile(result))
+                request = mock_urlopen.call_args[0][0]
+                self.assertEqual(
+                    request.full_url,
+                    "https://example.com/llama-b13866-bin-win-cuda-12.4-x64.zip",
+                )
+                self.assertFalse(
+                    os.path.isfile(os.path.join(dest_dir, "llama-b13866.zip"))
+                )
             finally:
                 shutil.rmtree(dest_dir, ignore_errors=True)
         finally:
