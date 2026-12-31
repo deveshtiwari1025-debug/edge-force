@@ -55,6 +55,10 @@ class TestApi(unittest.TestCase):
             self.assertIn("model_id", r)
             self.assertIn("verdict", r)
             self.assertIn("estimated_ngl", r)
+            self.assertIn("memory", r)
+            self.assertIn("weights_gb", r["memory"])
+            self.assertIn("kv_cache_gb", r["memory"])
+            self.assertIn("runtime_overhead_gb", r["memory"])
             self.assertTrue(r["estimate"])
 
     def test_estimate_fit_no_gpu(self):
@@ -66,9 +70,12 @@ class TestApi(unittest.TestCase):
         }
         results = self.api.estimate_fit(hardware)
         self.assertIsInstance(results, list)
-        # All should be CPU only or will not run (no GPU)
+        # No GPU: nothing is offloaded to VRAM; fitting models run CPU only.
         for r in results:
-            self.assertIn("CPU only", r["verdict"])
+            self.assertEqual(r["gpu_layers"], 0)
+            self.assertEqual(r["mode"], "cpu_only")
+            self.assertNotEqual(r["verdict"], "Runs well")
+            self.assertEqual(r["verdict"], "Runs with offload, slower")
 
     def test_chat_no_model_returns_placeholder(self):
         result = self.api.chat("Hello, how are you?")
