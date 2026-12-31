@@ -347,6 +347,13 @@ Downloads resume if interrupted and verify SHA-256 hashes when provided.
 | Hardware detection | Python stdlib | Runs on Windows/Linux/macOS with no compiler or third-party package |
 | Packaging | venv + manual frontend build | Zero-cost, no installer tooling |
 
+## Documentation
+
+- [docs/estimator.md](docs/estimator.md) — estimator v2 formulas in plain words + hand-worked example
+- [docs/running-on-any-laptop.md](docs/running-on-any-laptop.md) — portability, profiles and hardware expectations
+- [docs/INTERVIEW.md](docs/INTERVIEW.md) — interview pack: pitch, architecture, design decisions, 12 Q&As, limitations, questions to ask
+- [docs/DEMO.md](docs/DEMO.md) — 3-minute demo script with exact commands and expected output
+
 ## Final Report
 
 See [`REPORT.md`](REPORT.md) for the honest end-of-project report.
