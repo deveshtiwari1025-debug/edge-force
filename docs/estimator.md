@@ -419,6 +419,10 @@ show that `Q2_K` (1.16 GB of weights) would fit fully in VRAM.
 .venv\Scripts\python.exe -m catalog.fit_estimator
 ```
 
+To pick the best model and quantization for the machine, use the recommender
+(`edgeforge recommend [--profile NAME]`, which builds on this estimator; see
+README.md for the ranking policy and sample output).
+
 The same functions are used by the desktop UI (`desktop/app.py` →
 `estimate_fit`) and by the tests.
 

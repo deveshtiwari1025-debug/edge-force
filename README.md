@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
 [![Milestones M0–M7 complete](https://img.shields.io/badge/Milestones-M0%20%E2%80%93%20M7-green.svg)](REPORT.md)
-[![186 tests passing](https://img.shields.io/badge/Tests-186%20passing-brightgreen.svg)](tests/)
+[![219 tests passing](https://img.shields.io/badge/Tests-219%20passing-brightgreen.svg)](tests/)
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
 
@@ -24,6 +24,7 @@ EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only
 - **Cross-platform detection, tested with fixtures** — the Linux and macOS detectors are exercised against recorded sample outputs of the real commands in `tests/fixtures/`. They are **NOT TESTED ON REAL HARDWARE** (the maintainer's machine is Windows only). See `docs/running-on-any-laptop.md`.
 - **Simulated hardware profiles** — JSON profiles in `profiles/` plus a `--profile <name>` flag let anyone test or demo without owning the hardware. See "Test on simulated hardware" below. (A2/A3)
 - **Fit estimator (v2)** — computes weights + KV cache + runtime overhead, verdicts as **Runs well / Runs with offload, slower / Won't fit**, handles MoE (total vs active parameters), partial GPU offload (layers on GPU vs RAM), Apple unified memory, and suggests a lighter quantization or smaller context when a model won't fit. Every verdict is labeled as an estimate. See [docs/estimator.md](docs/estimator.md).
+- **Model recommender** — `edgeforge recommend [--profile NAME]` picks the best catalog model and quantization that fits the machine (detected or simulated) and prints why, plus the rejected alternatives. See "Recommend a model" below.
 - **llama.cpp runner** — isolated subprocess with crash detection, SIGTERM→SIGKILL shutdown, live log streaming, HTTP readiness polling (M2/M5).
 - **Chat + performance dashboard** — streaming chat UI with a performance dashboard (tokens/sec, load time, peak RAM/VRAM); measured numbers not yet recorded. (M5)
 - **Desktop shell** — pywebview + React/TypeScript (Vite) with Hardware, Catalog, and Chat pages (M4).
@@ -169,6 +170,50 @@ Verdicts come from `profiles/` via `--profile`, not from the maintainer's laptop
 
 Verdicts: **Runs well** (weights + KV cache fit in VRAM), **Runs with offload, slower** (partial GPU offload or CPU only), **Won't fit** (with a suggested lighter quantization or smaller context). Memory = weights + KV cache + a 0.5 GB runtime overhead; every formula is explained in [docs/estimator.md](docs/estimator.md).
 
+## Recommend a model (`edgeforge recommend`)
+
+`edgeforge recommend [--profile <name>]` picks the best catalog model and quantization for the machine (detected live or from a simulated profile) and prints why: the verdict, memory breakdown, GPU/RAM layer split, quantization choice, and the alternatives it rejected. `--json` prints the full result.
+
+```bash
+# Git Bash / Linux / macOS (from the repo root)
+./edgeforge recommend --profile laptop-16gb-4gb-vram
+
+# Windows CMD / PowerShell
+edgeforge.cmd recommend --profile laptop-16gb-4gb-vram
+
+# Any platform through Python
+.venv\Scripts\python.exe -m cli.edgeforge recommend --profile laptop-16gb-4gb-vram
+```
+
+Ranking policy:
+
+1. Prefer **Runs well** (full GPU offload or shared unified memory) over **Runs with offload, slower** (partial GPU offload or CPU only).
+2. Within the same verdict, prefer the largest model (more parameters), then the highest-quality quantization (most bits per weight).
+3. Within "Runs with offload, slower", prefer partial GPU offload over CPU only.
+4. Only quantizations listed in the catalog are considered; models that **Won't fit** are never recommended.
+
+Example output (`./edgeforge recommend --profile laptop-16gb-4gb-vram`):
+
+```text
+Hardware: profile laptop-16gb-4gb-vram | usable VRAM 3.60 GB, usable RAM 14.40 GB
+Recommended: Gemma 2 2B Instruct (gemma-2-2b-it) - Q4_K_M, 8192 tokens
+  Verdict: Runs well (full GPU offload)
+  Memory: weights 1.46 GB + KV cache 0.81 GB + runtime overhead 0.50 GB = 2.77 GB
+  Layers: 26 on GPU / 0 in RAM of 26 total
+  Why:
+    - Largest model that fits fully in VRAM: all 26 layers fit in 3.60 GB usable VRAM (weights + KV cache = 2.27 GB).
+    - Quantization Q4_K_M (4.8 bits/weight) is the only quantization listed in the catalog for this model.
+    - Verdict: Runs well (full GPU offload). All 26 layers fit in 3.60 GB usable VRAM (weights 1.46 GB + KV cache 0.81 GB); 0.50 GB runtime overhead in RAM.
+  Alternatives considered:
+    - TinyLlama 1.1B Chat (1.1B, Q4_K_M): Runs well (full GPU offload) - smaller model (1.1B vs 2.61B parameters) at the same verdict
+    - Qwen2.5 0.5B Instruct (0.49B, Q4_K_M): Runs well (full GPU offload) - smaller model (0.49B vs 2.61B parameters) at the same verdict
+    - Phi-3 Mini 4K Instruct (3.82B, Q4_K_M): Runs with offload, slower (partial GPU offload) - slower tier: the recommended model runs fully in VRAM or unified memory
+    - Llama-3.2 1B Instruct (1.24B, Q4_K_M): Runs with offload, slower (partial GPU offload) - slower tier: the recommended model runs fully in VRAM or unified memory
+  Note: all values are estimates ("estimate": true), not measured on hardware yet.
+```
+
+Tested against all six simulated profiles in `tests/test_recommend.py`: Gemma 2B wins on the 4 GB laptop, Phi-3 Mini on the 8 GB laptop / desktop / Apple unified / workstation, and Phi-3 Mini runs CPU-only on `cpu-only-8gb`.
+
 ## Hardware detection
 
 Detection reads only the machine it runs on. There are **no default hardware values** anywhere — if a value cannot be determined it is reported as `"unknown"` with `"uncertain": true`, and the app keeps running.
@@ -199,7 +244,7 @@ On a machine without an NVIDIA GPU, `gpu` falls back to the OS video-controller 
 python cli/hardware_detect.py
 
 # Run tests (all milestones)
-.venv\Scripts\python.exe -m pytest tests/ -v   # 186 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 219 tests
 ```
 
 ## Auto-download (M7)
@@ -279,13 +324,13 @@ EdgeForge is a learning/demonstration project — contributions are welcome.
 1. **Create a branch per milestone or fix**, e.g. `m7/auto-download` or `fix/readme-typo`.
 2. **Keep hardware out of the code and docs** — no specific GPU models, CPU names, or RAM sizes as "this machine's" specs. Use generic values in tests and illustrative examples.
 3. **Label estimates as estimates** — any fit or performance claim must carry `"estimate": true` unless backed by real measurement.
-4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`186 tests`).
+4. **Tests first** — add or update tests for new behavior; the full suite must stay green (`219 tests`).
 5. **No secrets, no weights** — never commit keys, tokens, or model binaries.
 
 To run the test suite:
 
 ```bash
-.venv\Scripts\python.exe -m pytest tests/ -v   # 186 tests
+.venv\Scripts\python.exe -m pytest tests/ -v   # 219 tests
 ```
 
 ## License
