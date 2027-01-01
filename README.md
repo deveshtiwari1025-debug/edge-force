@@ -1,11 +1,30 @@
+<div align="center">
+
 # EdgeForge
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Milestones M0–M7 complete](https://img.shields.io/badge/Milestones-M0%20%E2%80%93%20M7-green.svg)](REPORT.md)
-[![253 tests passing](https://img.shields.io/badge/Tests-253%20passing-brightgreen.svg)](tests/)
+**Local-First AI Inference & Hardware-Fit Estimator**
+
+*Detect hardware → Estimate fit → Download & run locally → Chat*
+
+[![Python 3.10+ · pywebview](https://img.shields.io/badge/Python%203.10%2B-pywebview-blue.svg)](https://www.python.org/)
+[![Fit Estimator v2](https://img.shields.io/badge/Fit%20Estimator-v2-blueviolet.svg)](docs/estimator.md)
+[![Tests: 253 passing](https://img.shields.io/badge/Tests-253%20passing-brightgreen.svg)](tests/)
+
+</div>
 
 Run large AI models (including Mixture-of-Experts) on low-end laptops — one click, fully local, zero cost.
+
+## Quick Start in One Command
+
+```bash
+# Pick the best catalog model for a 16 GB laptop with 4 GB VRAM (simulated profile)
+./edgeforge recommend --profile laptop-16gb-4gb-vram
+
+# Measure load time, tokens/sec, peak RAM/VRAM on the live machine
+./edgeforge bench <model>
+```
+
+Docs: [Fit Estimator v2](docs/estimator.md) · [3-Minute Demo](docs/DEMO.md) · [Interview Pack](docs/INTERVIEW.md)
 
 > **Status: Public showcase (no external contributions).** This is a personal portfolio repository; external pull requests and contributions are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -47,6 +66,10 @@ EdgeForge is **not tuned to any specific laptop**. Hardware detection reads only
 | M5 | Performance dashboard | Done |
 | M6 | Packaging, README, demo script, REPORT.md | Done |
 | M7 | Auto-download (llama.cpp binary + GGUF models) | Done |
+
+## Preview
+
+> **Placeholder — preview assets not yet committed.** Add `docs/assets/banner.png` (wide repository banner) and `docs/assets/app-preview.png` (Hardware, Catalog, and Chat pages) to that folder; they will be shown here once present.
 
 ## Screenshots
 
